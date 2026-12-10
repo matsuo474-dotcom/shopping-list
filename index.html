@@ -166,7 +166,6 @@
     <ul class="side-lists" id="sidebarLists"></ul>
     <div class="side-foot">
       <button id="newListBtn">＋ 新しいリスト</button>
-      <button id="newGroupBtn">＋ グループ</button>
       <button id="shareBtn" class="btn-accent">共有リンクをコピー</button>
     </div>
   </aside>
@@ -175,10 +174,6 @@
     <div class="main-inner">
       <div class="sticky-top">
         <h2 class="list-title"><span id="listTitle">リスト</span></h2>
-        <div class="progress-wrap">
-          <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
-          <div class="progress-text" id="progressText">0 / 0 個チェック済み</div>
-        </div>
         <div class="addbar">
           <span class="plus">＋</span>
           <input type="text" id="addName" placeholder="アイテムを追加">
@@ -195,12 +190,9 @@
 
       <div class="card">
         <div class="toolbar">
-          <label class="group-pick">グループ <select id="groupSelect"></select></label>
-          <button id="resetChecksBtn" class="btn-sub">チェックを全部外す</button>
           <button id="deleteListBtn" class="btn-danger">このリストを削除</button>
         </div>
       </div>
-      <p class="foot-note">チェックや追加は、このリンクを開いている全員の画面にリアルタイムで反映されます。リンクを知っている人は誰でもリストを見たり編集したりできます。</p>
     </div>
   </main>
 </div>
@@ -251,7 +243,6 @@ var $ = function (id) { return document.getElementById(id); };
 var connStatus = $("connStatus"), connText = $("connText");
 var sidebar = $("sidebar"), sidebarLists = $("sidebarLists"), sidebarBackdrop = $("sidebarBackdrop");
 var listTitle = $("listTitle");
-var progressFill = $("progressFill"), progressText = $("progressText");
 var addName = $("addName"), addMsg = $("addMsg");
 var addTargetBar = $("addTargetBar"), addTargetName = $("addTargetName");
 var listWrap = $("listWrap");
@@ -330,24 +321,7 @@ function sideListRow(l, inGroup) {
     '<span class="count">' + (n > 0 ? n : "") + "</span></li>";
 }
 function renderSidebar() {
-  var html = "";
-  var all = sortedLists();
-  var tops = [];
-  all.forEach(function (l) { if (!l.groupId || !groups[l.groupId]) tops.push({ type: "list", ts: l.ts, l: l }); });
-  sortedGroups().forEach(function (g) { tops.push({ type: "group", ts: g.ts, g: g }); });
-  tops.sort(function (a, b) { return a.ts - b.ts; });
-  tops.forEach(function (t) {
-    if (t.type === "list") { html += sideListRow(t.l, false); return; }
-    var g = t.g;
-    var kids = all.filter(function (l) { return l.groupId === g.id; });
-    var closed = isGCollapsed(g.id);
-    html += '<li class="group-head" data-group="' + escapeHtml(g.id) + '">' +
-      '<span class="gchev" data-shandle="1">' + (closed ? "▸" : "▾") + '</span>' +
-      '<span class="lname">' + escapeHtml(g.name) + "</span>" +
-      '<button class="gdel" data-gdel="' + escapeHtml(g.id) + '" aria-label="グループを削除">✕</button></li>';
-    if (!closed) kids.forEach(function (l) { html += sideListRow(l, true); });
-  });
-  sidebarLists.innerHTML = html;
+  sidebarLists.innerHTML = sortedLists().map(function (l) { return sideListRow(l, false); }).join("");
 }
 function renderGroupSelect() {
   var sel = $("groupSelect");
@@ -368,28 +342,30 @@ function itemRow(id, it, isChild) {
   var cls = (kids.length ? "parent-row" : (isChild ? "child-row" : "")) + (checked ? " done" : "");
   var html = '<li class="' + cls + '" data-id="' + escapeHtml(id) + '" data-parent="' + escapeHtml(it.parentId || "") + '">';
   if (kids.length) html += '<button class="chev" data-act="collapse" data-id="' + escapeHtml(id) + '">' + (isCollapsed(id) ? "▸" : "▾") + "</button>";
-  html += '<span class="handle" data-handle="1" data-id="' + escapeHtml(id) + '">☰</span>' +
-    '<input type="checkbox" data-act="toggle" data-id="' + escapeHtml(id) + '"' + (checked ? " checked" : "") + ">";
+  if (!it.isDoneParent) {
+    html += '<span class="handle" data-handle="1" data-id="' + escapeHtml(id) + '">☰</span>' +
+      '<input type="checkbox" data-act="toggle" data-id="' + escapeHtml(id) + '"' + (checked ? " checked" : "") + ">";
+  }
   if (renamingId === id) {
     html += '<input type="text" class="rename-input" data-rename="' + escapeHtml(id) + '" value="' + escapeHtml(it.name) + '">';
+  } else if (it.isDoneParent) {
+    html += '<span class="name">' + escapeHtml(it.name) + "</span>";
   } else {
     html += '<span class="name" data-act="rename" data-id="' + escapeHtml(id) + '">' + escapeHtml(it.name) + "</span>";
   }
   if (kids.length) html += '<span class="kidcount">' + kids.length + "件</span>";
-  if (!isChild) html += '<button class="mini" data-act="addchild" data-id="' + escapeHtml(id) + '">子を追加</button>';
-  html += '<button class="del" data-act="del" data-id="' + escapeHtml(id) + '" aria-label="削除">✕</button></li>';
+  if (!isChild && !it.isDoneParent) html += '<button class="mini" data-act="addchild" data-id="' + escapeHtml(id) + '">子を追加</button>';
+  if (!it.isDoneParent) html += '<button class="del" data-act="del" data-id="' + escapeHtml(id) + '" aria-label="削除">✕</button>';
+  html += '</li>';
   return html;
 }
 function renderMain() {
   if (renamingId && !items[renamingId]) renamingId = null;
   var cur = lists[currentListId];
   listTitle.textContent = cur ? cur.name : "リスト";
-  var lv = leaves();
-  var done = lv.filter(function (x) { return !!x.item.checked; }).length;
-  progressText.textContent = done + " / " + lv.length + " 個チェック済み";
-  progressFill.style.width = lv.length ? Math.round(done / lv.length * 100) + "%" : "0%";
   var html = "";
-  var tops = topItems();
+  var tops = topItems().filter(function (t) { return !t.item.isDoneParent || childrenOf(t.id).length; });
+  tops.sort(function (a, b) { return (a.item.isDoneParent ? 1 : 0) - (b.item.isDoneParent ? 1 : 0); });
   if (tops.length) {
     html += '<ul class="items">';
     tops.forEach(function (t) {
@@ -630,16 +606,54 @@ function removeItems(ids) {
     r.update(upd);
   }
 }
+/* ===== 「チェック済み」親 ===== */
+function doneParentId() {
+  var found = null;
+  Object.keys(items).forEach(function (id) { if (items[id].isDoneParent) found = id; });
+  return found;
+}
+var creatingDoneFor = null;
+function ensureDoneParent() {
+  var id = doneParentId();
+  if (id) return id;
+  if (creatingDoneFor === currentListId) return null;
+  creatingDoneFor = currentListId;
+  return pushItem({ name: "チェック済み", parentId: null, checked: false, ts: Date.now(), isDoneParent: true });
+}
 function toggleItem(id, checked) {
+  var it = items[id];
+  if (!it || it.isDoneParent) return;
   var kids = childrenOf(id);
-  if (kids.length) {
+  var now = Date.now();
+  if (checked) {
+    var doneId = ensureDoneParent();
+    if (!doneId) { var p0 = {}; p0[id] = { checked: true }; updateItems(p0); return; }
     var patch = {};
-    kids.forEach(function (k) { patch[k.id] = { checked: checked }; });
+    kids.forEach(function (k, i) { patch[k.id] = { checked: true, parentId: doneId, ts: now + i + 1 }; });
+    patch[id] = { checked: true, parentId: doneId, ts: now };
+    setCollapsed(doneId, false);
     updateItems(patch);
+  } else if (kids.length) {
+    var patch2 = {};
+    kids.forEach(function (k) { patch2[k.id] = { checked: false }; });
+    updateItems(patch2);
   } else {
-    var p = {}; p[id] = { checked: checked };
+    var p = {};
+    if (it.parentId && it.parentId === doneParentId()) p[id] = { checked: false, parentId: null, ts: now };
+    else p[id] = { checked: false };
     updateItems(p);
   }
+}
+function normalizeChecked() {
+  var doneId = doneParentId();
+  var stray = leaves().filter(function (x) { return x.item.checked && x.item.parentId !== doneId; });
+  if (!stray.length) return;
+  if (!doneId) doneId = ensureDoneParent();
+  if (!doneId) return;
+  var now = Date.now();
+  var patch = {};
+  stray.forEach(function (x, i) { patch[x.id] = { parentId: doneId, ts: now + i }; });
+  updateItems(patch);
 }
 function setSiblingOrder(orderedIds) {
   var patch = {};
@@ -890,6 +904,7 @@ function attachListsListener() {
   listsRef.on("value", function (snap) {
     allData = snap.val() || {};
     syncFromAllData();
+    normalizeChecked();
     setConn(true, "同期中（家族と共有しています）");
     updateTargetBar();
     render();
@@ -971,14 +986,6 @@ $("shareBtn").addEventListener("click", function () {
 $("newListBtn").addEventListener("click", function () {
   var name = window.prompt("新しいリストの名前を入力してください（例： 買い物、旅行）", "");
   if (name && name.trim()) addList(name.trim());
-});
-$("newGroupBtn").addEventListener("click", function () {
-  var name = window.prompt("新しいグループの名前を入力してください（例： 持っていくものリスト）", "");
-  if (name && name.trim()) addGroup(name.trim());
-});
-$("groupSelect").addEventListener("change", function () {
-  if (!currentListId) return;
-  setListGroup(currentListId, $("groupSelect").value || null);
 });
 sidebarLists.addEventListener("click", function (e) {
   if (Date.now() < sideClickSuppressUntil) return;
@@ -1371,11 +1378,6 @@ function onTouchEnd() {
 }
 listWrap.addEventListener("touchend", onTouchEnd);
 listWrap.addEventListener("touchcancel", onTouchEnd);
-$("resetChecksBtn").addEventListener("click", function () {
-  var patch = {};
-  leaves().forEach(function (x) { if (x.item.checked) patch[x.id] = { checked: false }; });
-  if (Object.keys(patch).length) updateItems(patch);
-});
 $("deleteListBtn").addEventListener("click", deleteCurrentList);
 
 /* ===== 起動： 家族のリストに自動入室（合言葉なし） ===== */
