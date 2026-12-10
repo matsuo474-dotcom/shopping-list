@@ -1,0 +1,1396 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>買い物リスト</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" id="metaThemeColor" content="#2e7d4f">
+<script>
+(function () {
+  var t = "auto";
+  try { t = localStorage.getItem("shoppingList.theme") || "auto"; } catch (e) {}
+  var dark = t === "dark" || (t !== "light" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+  if (dark) document.getElementById("metaThemeColor").setAttribute("content", "#16171a");
+})();
+</script>
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="買い物リスト">
+<style>
+  :root{
+    --green:#2e7d4f; --green-dark:#1f5c39; --bg:#f7f8f7; --card:#ffffff;
+    --text:#242424; --muted:#707070; --line:#e6e6e6; --accent:#e8862e;
+    --danger:#c0453e; --hover:#f0f4f0; --active:#e3efe6;
+    --side:#fbfcfb; --parent:#cfe7d2; --sub:#eef3ec; --prog:#e4ece2;
+    --target-bg:#fdf3e3; --target-line:#f0dcae; --target-ink:#7a5410;
+  }
+  [data-theme="dark"]{
+    --green:#1f5c39; --green-dark:#8fd0a8; --bg:#16171a; --card:#222327;
+    --text:#f2f2f2; --muted:#a3a3ab; --line:#3a3b41; --accent:#f09a4a;
+    --danger:#e07a72; --hover:#2b2c30; --active:#2f4433;
+    --side:#1c1d20; --parent:#1d4530; --sub:#2b2c30; --prog:#33343a;
+    --target-bg:#3a2e14; --target-line:#6b5518; --target-ink:#f0c46b;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;}
+  body{margin:0; font-family:"Segoe UI","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif; background:var(--bg); color:var(--text); display:flex; flex-direction:column;}
+  header{background:var(--green); color:#fff; padding:10px 14px; display:flex; align-items:center; gap:10px; z-index:20;}
+  header h1{margin:0; font-size:17px; font-weight:600; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  #menuBtn{display:none; background:none; border:none; color:#fff; font-size:21px; cursor:pointer; padding:4px 6px; line-height:1;}
+  #themeBtn{margin-left:auto; background:none; border:none; color:#fff; font-size:18px; cursor:pointer; padding:4px 6px; line-height:1;}
+  .conn{font-size:12px; opacity:.92; white-space:nowrap;}
+  .conn .dot{display:inline-block; width:8px; height:8px; border-radius:99px; background:#cfd8cc; margin-right:4px; vertical-align:1px;}
+  .conn.on .dot{background:#8be09e;}
+  .layout{flex:1; display:flex; min-height:0;}
+  /* ===== サイドバー ===== */
+  aside{width:264px; flex:none; background:var(--side); border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0;}
+  aside .side-label{font-size:12.5px; color:var(--muted); padding:14px 16px 6px; font-weight:600;}
+  ul.side-lists{list-style:none; margin:0; padding:0 8px; overflow-y:auto; flex:1;}
+  ul.side-lists li{display:flex; align-items:center; gap:10px; padding:10px 10px; border-radius:8px; cursor:pointer; font-size:15px; margin-bottom:2px;}
+  ul.side-lists li:hover{background:var(--hover);}
+  ul.side-lists li.active{background:var(--active); box-shadow:inset 3px 0 0 var(--green); font-weight:600;}
+  ul.side-lists .ic{color:var(--muted); font-size:14px; flex:none; touch-action:none; cursor:grab; padding:5px 4px; margin:-5px -2px;}
+  ul.side-lists li.drag-lift{box-shadow:0 8px 22px rgba(0,0,0,.45); background:var(--card) !important; opacity:.96;}
+  ul.side-lists li.group-head.drop-target{box-shadow:inset 0 0 0 2px var(--accent);}
+  ul.side-lists li.drop-before{box-shadow:inset 0 3px 0 var(--accent);}
+  ul.side-lists li.drop-after{box-shadow:inset 0 -3px 0 var(--accent);}
+  ul.side-lists .gchev{touch-action:none; cursor:grab; padding:5px 4px; margin:-5px -2px;}
+  ul.side-lists .lname{flex:1; word-break:break-all;}
+  ul.side-lists .count{flex:none; font-size:13px; color:var(--muted); min-width:18px; text-align:right;}
+  ul.side-lists li.in-group{padding-left:28px; font-size:14.5px;}
+  ul.side-lists li.group-head{background:var(--parent); font-weight:700; cursor:pointer;}
+  ul.side-lists li.group-head:hover{background:var(--parent);}
+  ul.side-lists .gchev{flex:none; color:var(--muted); font-size:12px; width:14px;}
+  ul.side-lists .gdel{flex:none; background:none; border:none; color:var(--muted); font-size:14px; cursor:pointer; padding:2px 4px;}
+  .side-foot{padding:10px 12px; border-top:1px solid var(--line); display:flex; flex-direction:column; gap:8px;}
+  #newListBtn,#newGroupBtn{background:none; border:none; color:var(--green-dark); font-size:15px; font-weight:600; text-align:left; padding:8px 6px; cursor:pointer; border-radius:8px;}
+  #newListBtn:hover,#newGroupBtn:hover{background:var(--hover);}
+  #sidebarBackdrop{display:none;}
+  /* ===== メイン ===== */
+  main{flex:1; overflow-y:auto; min-width:0;}
+  .main-inner{max-width:680px; margin:0 auto; padding:0 14px 44px;}
+  .sticky-top{position:sticky; top:0; z-index:6; background:var(--bg); padding:14px 0 10px;}
+  h2.list-title{margin:0; font-size:23px; font-weight:700; color:var(--green-dark); display:flex; align-items:center; gap:10px;}
+  .progress-wrap{margin:8px 0 10px;}
+  .progress-bar{height:8px; background:var(--prog); border-radius:99px; overflow:hidden;}
+  .progress-fill{height:100%; background:var(--green); width:0%; transition:width .25s;}
+  .progress-text{font-size:12.5px; color:var(--muted); margin-top:5px;}
+  .addbar{display:flex; gap:8px; align-items:center; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:6px 6px 6px 12px;}
+  .addbar .plus{color:var(--green); font-size:19px; font-weight:700; flex:none; line-height:1;}
+  .addbar input[type=text]{flex:1; border:none; padding:8px 0; font-size:16px; background:none; color:var(--text); min-width:0;}
+  .addbar input[type=text]:focus{outline:none;}
+  .addbar button{flex:none; padding:9px 16px;}
+  #addTargetBar{display:flex; align-items:center; gap:8px; margin-top:8px; background:var(--target-bg); border:1px solid var(--target-line); color:var(--target-ink); border-radius:9px; padding:7px 10px; font-size:13.5px;}
+  #addTargetBar .tname{font-weight:700; flex:1; word-break:break-all;}
+  #addTargetClear{flex:none; background:none; border:none; color:var(--target-ink); font-size:15px; cursor:pointer; padding:2px 6px;}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px;}
+  .hidden{display:none !important;}
+  button{border:none; border-radius:9px; padding:11px 14px; font-size:15px; font-weight:600; cursor:pointer;}
+  .btn-primary{background:var(--green); color:#fff;}
+  .btn-primary:active{background:var(--green-dark);}
+  .btn-sub{background:var(--sub); color:var(--green-dark); border:1px solid var(--line);}
+  .btn-accent{background:var(--accent); color:#fff; width:100%;}
+  .btn-danger{background:var(--card); color:var(--danger); border:1px solid var(--line);}
+  .msg{font-size:13px; color:var(--danger); min-height:16px; margin-top:4px;}
+  .note{font-size:12.5px; color:var(--muted); line-height:1.6;}
+  ul.items{list-style:none; margin:0 0 12px; padding:0; background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:hidden;}
+  ul.items li{display:flex; align-items:center; gap:9px; padding:11px 12px; border-bottom:1px solid var(--line); background:var(--card);}
+  ul.items li:last-child{border-bottom:none;}
+  ul.items li.parent-row{background:var(--parent);}
+  ul.items li.parent-row .name{font-weight:700;}
+  ul.items li.child-row{padding-left:56px;}
+  ul.items li.done .name{color:var(--muted); text-decoration:line-through;}
+  ul.items li{user-select:none; -webkit-user-select:none;}
+  ul.items li.drag-lift{box-shadow:0 8px 22px rgba(0,0,0,.45); background:var(--card) !important;}
+  ul.items li.drop-target{box-shadow:inset 0 0 0 2px var(--accent);}
+  ul.items input[type=checkbox]{appearance:none; -webkit-appearance:none; width:24px; height:24px; flex:none; margin:0; border:2px solid #9db89d; border-radius:50%; background:var(--card); cursor:pointer; position:relative;}
+  ul.items input[type=checkbox]:checked{background:var(--green); border-color:var(--green);}
+  ul.items input[type=checkbox]:checked::after{content:"✓"; position:absolute; inset:0; color:#fff; font-size:14px; font-weight:700; display:flex; align-items:center; justify-content:center;}
+  ul.items .name{flex:1; font-size:15.5px; word-break:break-all; cursor:text;}
+  .rename-input{flex:1; min-width:0; font-size:15.5px; padding:4px 6px; border:1.5px solid var(--accent); border-radius:6px;}
+  ul.items .kidcount{flex:none; font-size:12.5px; color:var(--muted); font-weight:400;}
+  .chev{flex:none; background:none; border:none; color:var(--muted); font-size:13px; padding:4px 2px; cursor:pointer; width:20px;}
+  .handle{flex:none; color:#c3cec1; font-size:15px; padding:6px 2px; cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none;}
+  .handle:active{cursor:grabbing;}
+  .mini{flex:none; background:var(--sub); border:1px solid var(--line); color:var(--green-dark); font-size:12.5px; font-weight:700; padding:6px 9px; border-radius:8px; cursor:pointer;}
+  .del{flex:none; background:none; border:none; color:#b9c4b6; font-size:18px; padding:4px 6px; cursor:pointer;}
+  .empty{font-size:13.5px; color:var(--muted); padding:10px 2px;}
+  .toolbar{display:flex; gap:8px; flex-wrap:wrap; align-items:center;}
+  .group-pick{font-size:13.5px; color:var(--muted); display:flex; align-items:center; gap:6px;}
+  .group-pick select{font-size:14px; padding:7px 8px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--text); max-width:180px;}
+  .toolbar button{flex:1; white-space:nowrap; font-size:13.5px; padding:10px 8px;}
+  .foot-note{font-size:11.5px; color:var(--muted); line-height:1.7; margin-top:4px;}
+  /* ===== スマホ： サイドバーはドロワー ===== */
+  @media (max-width:760px){
+    #menuBtn{display:block;}
+    aside{position:fixed; top:0; left:0; bottom:0; z-index:40; transform:translateX(-105%); transition:transform .22s ease; box-shadow:2px 0 14px rgba(0,0,0,.18); width:272px;}
+    aside.open{transform:none;}
+    #sidebarBackdrop{position:fixed; inset:0; background:rgba(0,0,0,.35); z-index:35;}
+    #sidebarBackdrop.show{display:block;}
+  }
+  /* スマホでは文字と余白を小さくして見通しを良くする */
+  @media (max-width: 760px) {
+    header h1{font-size:15px;}
+    .conn{font-size:11px;}
+    .list-title{font-size:16px;}
+    .progress{font-size:11px;}
+    .add-bar input{font-size:16px; padding:7px 9px;}
+    .add-bar button{padding:7px 12px; font-size:13px;}
+    .add-target-bar{font-size:11px; padding:4px 8px;}
+    ul.items li{padding:6px 6px; gap:5px;}
+    ul.items li.child-row{padding-left:40px;}
+    ul.items .name{font-size:13px;}
+    .rename-input{font-size:16px !important;}
+    .drag-handle{font-size:13px; padding:8px 5px;}
+    .collapse-btn{font-size:12px; padding:6px 3px;}
+    .item-actions button{font-size:10px; padding:2px 5px;}
+    .side-item{padding:8px 10px; font-size:13px;}
+    .count-badge{font-size:10px; padding:0 6px;}
+    .side-foot button{font-size:12px;}
+  }
+</style>
+</head>
+<body>
+<header>
+  <button id="menuBtn" aria-label="リスト一覧を開く">☰</button>
+  <h1>買い物リスト</h1>
+  <button id="themeBtn" aria-label="ダークモード切り替え">🌙</button>
+</header>
+<div class="layout">
+  <aside id="sidebar">
+    <ul class="side-lists" id="sidebarLists"></ul>
+    <div class="side-foot">
+      <button id="newListBtn">＋ 新しいリスト</button>
+      <button id="newGroupBtn">＋ グループ</button>
+      <button id="shareBtn" class="btn-accent">共有リンクをコピー</button>
+    </div>
+  </aside>
+  <div id="sidebarBackdrop"></div>
+  <main id="mainScroll">
+    <div class="main-inner">
+      <div class="sticky-top">
+        <h2 class="list-title"><span id="listTitle">リスト</span></h2>
+        <div class="progress-wrap">
+          <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+          <div class="progress-text" id="progressText">0 / 0 個チェック済み</div>
+        </div>
+        <div class="addbar">
+          <span class="plus">＋</span>
+          <input type="text" id="addName" placeholder="アイテムを追加">
+          <button id="addBtn" class="btn-primary">追加</button>
+        </div>
+        <div id="addTargetBar" class="hidden">
+          <span>追加先：</span><span class="tname" id="addTargetName"></span><span>の子</span>
+          <button id="addTargetClear" aria-label="追加先を解除">✕</button>
+        </div>
+        <div id="addMsg" class="msg"></div>
+      </div>
+
+      <div id="listWrap"></div>
+
+      <div class="card">
+        <div class="toolbar">
+          <label class="group-pick">グループ <select id="groupSelect"></select></label>
+          <button id="resetChecksBtn" class="btn-sub">チェックを全部外す</button>
+          <button id="deleteListBtn" class="btn-danger">このリストを削除</button>
+        </div>
+      </div>
+      <p class="foot-note">チェックや追加は、このリンクを開いている全員の画面にリアルタイムで反映されます。リンクを知っている人は誰でもリストを見たり編集したりできます。</p>
+    </div>
+  </main>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-database-compat.js"></script>
+<script>
+"use strict";
+/* ===== Firebase設定 ===== */
+var FIREBASE_CONFIG = {
+  apiKey: "AIzaSyCGDTToPt_XkJf6UM9FFPfxs4vGR7qF0Es",
+  authDomain: "camp-packing-list.firebaseapp.com",
+  databaseURL: "https://camp-packing-list-default-rtdb.firebaseio.com",
+  projectId: "camp-packing-list",
+  storageBucket: "camp-packing-list.firebasestorage.app",
+  messagingSenderId: "686552196050",
+  appId: "1:686552196050:web:867b4b4ac45a49cfde1e0b"
+};
+var CONFIG_READY = FIREBASE_CONFIG.apiKey.indexOf("__") !== 0;
+
+/* ===== 定数 ===== */
+var MIGRATION_CATS = ["テント・寝具", "調理・食事", "火・照明・電源", "衣類・身の回り", "遊び・その他"];
+var PRESET_TREE = [];
+var DEFAULT_ROOM = "shopping-edla2o84";
+var LS_LOCAL_PREFIX = "shoppingList.local.";
+var LS_COLLAPSED_PREFIX = "shoppingList.collapsed.";
+var LS_GCOLLAPSED_PREFIX = "shoppingList.gcollapsed.";
+
+/* ===== 状態 ===== */
+var roomCode = null;
+var allData = {};        // listId -> {name, ts, items:{...}} （Firebaseモード）
+var lists = {};          // listId -> {name, ts, groupId}
+var groups = {};         // groupId -> {name, ts}
+var currentListId = null;
+var items = {};          // itemId -> {name, parentId, checked, ts} （現在のリスト分）
+var db = null;
+var listsRef = null;
+var groupsRef = null;
+var localMode = false;
+var localData = null;    // {lists:{}, items:{listId:{}}, current:""}
+var addTargetParentId = null;
+var renamingId = null;
+var collapsedMap = {};   // listId -> {parentId: 1} （この端末だけの表示状態）
+var gCollapsed = {};     // groupId -> 1 （この端末だけの表示状態）
+
+/* ===== DOM ===== */
+var $ = function (id) { return document.getElementById(id); };
+var connStatus = $("connStatus"), connText = $("connText");
+var sidebar = $("sidebar"), sidebarLists = $("sidebarLists"), sidebarBackdrop = $("sidebarBackdrop");
+var listTitle = $("listTitle");
+var progressFill = $("progressFill"), progressText = $("progressText");
+var addName = $("addName"), addMsg = $("addMsg");
+var addTargetBar = $("addTargetBar"), addTargetName = $("addTargetName");
+var listWrap = $("listWrap");
+var mainScroll = $("mainScroll");
+
+/* ===== ユーティリティ ===== */
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, function (ch) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+  });
+}
+function validRoomCode(code) { return /^[A-Za-z0-9_-]{3,32}$/.test(code); }
+function localId() { return "id-" + Date.now() + "-" + Math.floor(Math.random() * 1e9); }
+function itemsOf(listId) {
+  if (localMode) return (localData && localData.items[listId]) || {};
+  var l = allData[listId];
+  return (l && l.items) || {};
+}
+function childrenIn(map, pid) {
+  return Object.keys(map).filter(function (id) { return (map[id].parentId || null) === pid; })
+    .map(function (id) { return { id: id, item: map[id] }; })
+    .sort(function (a, b) { return (a.item.ts || 0) - (b.item.ts || 0); });
+}
+function childrenOf(pid) { return childrenIn(items, pid); }
+function topItems() { return childrenOf(null); }
+function leavesIn(map) {
+  return Object.keys(map).filter(function (id) { return childrenIn(map, id).length === 0; })
+    .map(function (id) { return { id: id, item: map[id] }; });
+}
+function leaves() { return leavesIn(items); }
+function uncheckedLeafCount(listId) {
+  return leavesIn(itemsOf(listId)).filter(function (x) { return !x.item.checked; }).length;
+}
+function sortedLists() {
+  return Object.keys(lists).map(function (id) { return { id: id, name: lists[id].name, ts: lists[id].ts || 0, groupId: lists[id].groupId || null }; })
+    .sort(function (a, b) { return a.ts - b.ts; });
+}
+function sortedGroups() {
+  return Object.keys(groups).map(function (id) { return { id: id, name: groups[id].name, ts: groups[id].ts || 0 }; })
+    .sort(function (a, b) { return a.ts - b.ts; });
+}
+function isGCollapsed(gid) { return !!gCollapsed[gid]; }
+function setGCollapsed(gid, on) {
+  if (on) gCollapsed[gid] = 1; else delete gCollapsed[gid];
+  try { localStorage.setItem(LS_GCOLLAPSED_PREFIX + roomCode, JSON.stringify(gCollapsed)); } catch (e) {}
+}
+function loadGCollapsed() {
+  try {
+    var raw = localStorage.getItem(LS_GCOLLAPSED_PREFIX + roomCode);
+    if (raw) gCollapsed = JSON.parse(raw) || {};
+  } catch (e) {}
+}
+function isCollapsed(pid) {
+  return !!(collapsedMap[currentListId] && collapsedMap[currentListId][pid]);
+}
+function setCollapsed(pid, on) {
+  if (!collapsedMap[currentListId]) collapsedMap[currentListId] = {};
+  if (on) collapsedMap[currentListId][pid] = 1; else delete collapsedMap[currentListId][pid];
+  try { localStorage.setItem(LS_COLLAPSED_PREFIX + roomCode, JSON.stringify(collapsedMap)); } catch (e) {}
+}
+function loadCollapsed() {
+  try {
+    var raw = localStorage.getItem(LS_COLLAPSED_PREFIX + roomCode);
+    if (raw) collapsedMap = JSON.parse(raw) || {};
+  } catch (e) {}
+}
+
+/* ===== 描画 ===== */
+function sideListRow(l, inGroup) {
+  var n = uncheckedLeafCount(l.id);
+  var cls = "";
+  if (l.id === currentListId) cls = "active";
+  if (inGroup) cls = (cls ? cls + " " : "") + "in-group";
+  return '<li data-list="' + escapeHtml(l.id) + '"' + (cls ? ' class="' + cls + '"' : "") + '>' +
+    '<span class="ic" data-shandle="1">☰</span><span class="lname">' + escapeHtml(l.name) + "</span>" +
+    '<span class="count">' + (n > 0 ? n : "") + "</span></li>";
+}
+function renderSidebar() {
+  var html = "";
+  var all = sortedLists();
+  var tops = [];
+  all.forEach(function (l) { if (!l.groupId || !groups[l.groupId]) tops.push({ type: "list", ts: l.ts, l: l }); });
+  sortedGroups().forEach(function (g) { tops.push({ type: "group", ts: g.ts, g: g }); });
+  tops.sort(function (a, b) { return a.ts - b.ts; });
+  tops.forEach(function (t) {
+    if (t.type === "list") { html += sideListRow(t.l, false); return; }
+    var g = t.g;
+    var kids = all.filter(function (l) { return l.groupId === g.id; });
+    var closed = isGCollapsed(g.id);
+    html += '<li class="group-head" data-group="' + escapeHtml(g.id) + '">' +
+      '<span class="gchev" data-shandle="1">' + (closed ? "▸" : "▾") + '</span>' +
+      '<span class="lname">' + escapeHtml(g.name) + "</span>" +
+      '<button class="gdel" data-gdel="' + escapeHtml(g.id) + '" aria-label="グループを削除">✕</button></li>';
+    if (!closed) kids.forEach(function (l) { html += sideListRow(l, true); });
+  });
+  sidebarLists.innerHTML = html;
+}
+function renderGroupSelect() {
+  var sel = $("groupSelect");
+  if (!sel) return;
+  var cur = lists[currentListId];
+  var html = '<option value="">（グループなし）</option>';
+  sortedGroups().forEach(function (g) {
+    html += '<option value="' + escapeHtml(g.id) + '">' + escapeHtml(g.name) + "</option>";
+  });
+  sel.innerHTML = html;
+  sel.value = cur && cur.groupId ? cur.groupId : "";
+}
+function itemRow(id, it, isChild) {
+  var kids = childrenOf(id);
+  var checked;
+  if (kids.length) checked = kids.every(function (k) { return !!k.item.checked; });
+  else checked = !!it.checked;
+  var cls = (kids.length ? "parent-row" : (isChild ? "child-row" : "")) + (checked ? " done" : "");
+  var html = '<li class="' + cls + '" data-id="' + escapeHtml(id) + '" data-parent="' + escapeHtml(it.parentId || "") + '">';
+  if (kids.length) html += '<button class="chev" data-act="collapse" data-id="' + escapeHtml(id) + '">' + (isCollapsed(id) ? "▸" : "▾") + "</button>";
+  html += '<span class="handle" data-handle="1" data-id="' + escapeHtml(id) + '">☰</span>' +
+    '<input type="checkbox" data-act="toggle" data-id="' + escapeHtml(id) + '"' + (checked ? " checked" : "") + ">";
+  if (renamingId === id) {
+    html += '<input type="text" class="rename-input" data-rename="' + escapeHtml(id) + '" value="' + escapeHtml(it.name) + '">';
+  } else {
+    html += '<span class="name" data-act="rename" data-id="' + escapeHtml(id) + '">' + escapeHtml(it.name) + "</span>";
+  }
+  if (kids.length) html += '<span class="kidcount">' + kids.length + "件</span>";
+  if (!isChild) html += '<button class="mini" data-act="addchild" data-id="' + escapeHtml(id) + '">子を追加</button>';
+  html += '<button class="del" data-act="del" data-id="' + escapeHtml(id) + '" aria-label="削除">✕</button></li>';
+  return html;
+}
+function renderMain() {
+  if (renamingId && !items[renamingId]) renamingId = null;
+  var cur = lists[currentListId];
+  listTitle.textContent = cur ? cur.name : "リスト";
+  var lv = leaves();
+  var done = lv.filter(function (x) { return !!x.item.checked; }).length;
+  progressText.textContent = done + " / " + lv.length + " 個チェック済み";
+  progressFill.style.width = lv.length ? Math.round(done / lv.length * 100) + "%" : "0%";
+  var html = "";
+  var tops = topItems();
+  if (tops.length) {
+    html += '<ul class="items">';
+    tops.forEach(function (t) {
+      html += itemRow(t.id, t.item, false);
+      if (!isCollapsed(t.id)) {
+        childrenOf(t.id).forEach(function (c) { html += itemRow(c.id, c.item, true); });
+      }
+    });
+    html += "</ul>";
+  }
+  if (!tops.length) {
+    html = '<p class="empty">まだアイテムがありません。上の欄から追加してください。</p>';
+  }
+  listWrap.innerHTML = html;
+  if (renamingId && listWrap.querySelector) {
+    var ri = listWrap.querySelector(".rename-input");
+    if (ri) {
+      ri.focus();
+      try { ri.setSelectionRange(ri.value.length, ri.value.length); } catch (e) {}
+    }
+  }
+}
+function render() { renderSidebar(); renderMain(); renderGroupSelect(); }
+function closeDrawer() {
+  sidebar.classList.remove("open");
+  sidebarBackdrop.classList.remove("show");
+}
+function updateTargetBar() {
+  if (addTargetParentId && items[addTargetParentId]) {
+    addTargetName.textContent = items[addTargetParentId].name;
+    addTargetBar.classList.remove("hidden");
+    addName.placeholder = "子アイテムを追加";
+  } else {
+    addTargetParentId = null;
+    addTargetBar.classList.add("hidden");
+    addName.placeholder = "アイテムを追加";
+  }
+}
+
+/* ===== ローカル保存 ===== */
+function persistLocal() {
+  try { localStorage.setItem(LS_LOCAL_PREFIX + roomCode, JSON.stringify(localData)); } catch (e) {}
+}
+function convertOldItems(oldItems) {
+  var out = {};
+  var byCat = {};
+  Object.keys(oldItems || {}).forEach(function (id) {
+    var it = oldItems[id];
+    var cat = MIGRATION_CATS.indexOf(it.cat) >= 0 ? it.cat : "遊び・その他";
+    (byCat[cat] = byCat[cat] || []).push(it);
+  });
+  var ts = Date.now();
+  MIGRATION_CATS.forEach(function (cat, ci) {
+    var arr = byCat[cat];
+    if (!arr || !arr.length) return;
+    arr.sort(function (a, b) { return (a.ts || 0) - (b.ts || 0); });
+    var pid = localId() + "-p" + ci;
+    out[pid] = { name: cat, parentId: null, checked: false, ts: ts + ci * 1000 };
+    arr.forEach(function (it, i) {
+      out[localId() + "-c" + ci + "-" + i] = { name: it.name, parentId: pid, checked: !!it.checked, ts: ts + ci * 1000 + i + 1 };
+    });
+  });
+  return out;
+}
+function presetItemsObj() {
+  var out = {};
+  var ts = Date.now();
+  PRESET_TREE.forEach(function (g, gi) {
+    var pid = localId() + "-pp" + gi;
+    out[pid] = { name: g.name, parentId: null, checked: false, ts: ts + gi * 1000 };
+    g.children.forEach(function (name, i) {
+      out[localId() + "-pc" + gi + "-" + i] = { name: name, parentId: pid, checked: false, ts: ts + gi * 1000 + i + 1 };
+    });
+  });
+  return out;
+}
+function loadLocal() {
+  var raw = null;
+  try { raw = localStorage.getItem(LS_LOCAL_PREFIX + roomCode); } catch (e) {}
+  var parsed = null;
+  if (raw) { try { parsed = JSON.parse(raw); } catch (e) {} }
+  if (parsed && parsed.lists) {
+    localData = parsed;
+  } else if (parsed && Object.keys(parsed).length) {
+    var lid = localId() + "-list";
+    localData = { lists: {}, items: {}, current: lid };
+    localData.lists[lid] = { name: "買い物", ts: Date.now() };
+    localData.items[lid] = convertOldItems(parsed);
+    persistLocal();
+  } else {
+    var lid2 = localId() + "-list";
+    localData = { lists: {}, items: {}, current: lid2 };
+    localData.lists[lid2] = { name: "買い物", ts: Date.now() };
+    localData.items[lid2] = presetItemsObj();
+    persistLocal();
+  }
+  if (!localData.groups) localData.groups = {};
+  groups = localData.groups;
+  lists = localData.lists;
+  currentListId = localData.current && lists[localData.current] ? localData.current : sortedLists()[0].id;
+  items = localData.items[currentListId] || {};
+}
+
+/* ===== 保存層 ===== */
+function setConn(on, text) {
+  if (!connStatus || !connText) return;
+  connStatus.className = "conn" + (on ? " on" : "");
+  connText.textContent = text;
+}
+function currentItemsRef() {
+  if (!listsRef || !currentListId) return null;
+  return listsRef.child(currentListId).child("items");
+}
+function syncFromAllData() {
+  lists = {};
+  Object.keys(allData).forEach(function (id) { lists[id] = { name: allData[id].name, ts: allData[id].ts || 0, groupId: allData[id].groupId || null }; });
+  if (!currentListId || !lists[currentListId]) {
+    var sl = sortedLists();
+    currentListId = sl.length ? sl[0].id : null;
+  }
+  items = currentListId ? itemsOf(currentListId) : {};
+}
+function switchList(id) {
+  if (!lists[id]) return;
+  currentListId = id;
+  addTargetParentId = null;
+  if (localMode) { localData.current = id; items = localData.items[id] || {}; persistLocal(); }
+  else items = itemsOf(id);
+  updateTargetBar();
+  closeDrawer();
+  render();
+}
+function addList(name) {
+  if (localMode) {
+    var id = localId();
+    localData.lists[id] = { name: name, ts: Date.now() };
+    localData.items[id] = {};
+    lists = localData.lists;
+    persistLocal();
+    switchList(id);
+    return;
+  }
+  var ref = listsRef.push({ name: name, ts: Date.now() });
+  currentListId = ref.key;
+}
+function deleteCurrentList() {
+  if (sortedLists().length <= 1) { window.alert("最後の1つは削除できません。"); return; }
+  var name = lists[currentListId] ? lists[currentListId].name : "";
+  if (!window.confirm("リスト「" + name + "」を削除します。家族全員の画面からも消えます。よろしいですか？")) return;
+  var id = currentListId;
+  var rest = sortedLists().filter(function (l) { return l.id !== id; });
+  if (localMode) {
+    delete localData.lists[id];
+    delete localData.items[id];
+    lists = localData.lists;
+    persistLocal();
+    switchList(rest[0].id);
+    return;
+  }
+  currentListId = rest[0].id;
+  listsRef.child(id).remove();
+}
+function addGroup(name) {
+  if (localMode) {
+    var id = localId();
+    localData.groups[id] = { name: name, ts: Date.now() };
+    groups = localData.groups;
+    persistLocal();
+    render();
+    return;
+  }
+  if (groupsRef) groupsRef.push({ name: name, ts: Date.now() });
+}
+function setListGroup(lid, gid) {
+  if (localMode) {
+    if (localData.lists[lid]) localData.lists[lid].groupId = gid || null;
+    lists = localData.lists;
+    persistLocal();
+    render();
+    return;
+  }
+  if (listsRef) listsRef.child(lid).update({ groupId: gid || null });
+}
+function deleteGroup(gid) {
+  var g = groups[gid];
+  if (!g) return;
+  if (!window.confirm("グループ「" + g.name + "」を削除します。中のリストは削除されず、グループから外れます。よろしいですか？")) return;
+  Object.keys(lists).forEach(function (lid) { if (lists[lid].groupId === gid) setListGroup(lid, null); });
+  if (localMode) {
+    delete localData.groups[gid];
+    groups = localData.groups;
+    persistLocal();
+    render();
+    return;
+  }
+  if (groupsRef) groupsRef.child(gid).remove();
+}
+function pushItem(data) {
+  if (localMode) {
+    var id = localId();
+    items[id] = data;
+    persistLocal();
+    render();
+    return id;
+  }
+  var r = currentItemsRef();
+  return r ? r.push(data).key : null;
+}
+function updateFields(patch) {
+  // patch: {itemId: {field: value, ...}}
+  if (localMode) {
+    Object.keys(patch).forEach(function (id) { if (items[id]) { for (var k in patch[id]) items[id][k] = patch[id][k]; } });
+    persistLocal();
+    render();
+    return;
+  }
+  var r = currentItemsRef();
+  if (r) {
+    var upd = {};
+    Object.keys(patch).forEach(function (id) {
+      Object.keys(patch[id]).forEach(function (f) { upd[id + "/" + f] = patch[id][f]; });
+    });
+    r.update(upd);
+  }
+}
+function updateItems(patch) { updateFields(patch); }
+function removeItems(ids) {
+  if (localMode) {
+    ids.forEach(function (id) { delete items[id]; });
+    persistLocal();
+    render();
+    return;
+  }
+  var r = currentItemsRef();
+  if (r) {
+    var upd = {};
+    ids.forEach(function (id) { upd[id] = null; });
+    r.update(upd);
+  }
+}
+function toggleItem(id, checked) {
+  var kids = childrenOf(id);
+  if (kids.length) {
+    var patch = {};
+    kids.forEach(function (k) { patch[k.id] = { checked: checked }; });
+    updateItems(patch);
+  } else {
+    var p = {}; p[id] = { checked: checked };
+    updateItems(p);
+  }
+}
+function setSiblingOrder(orderedIds) {
+  var patch = {};
+  orderedIds.forEach(function (id, i) { patch[id] = { ts: (i + 1) * 1000 }; });
+  if (Object.keys(patch).length) updateFields(patch);
+}
+function moveItemToParent(id, newParentId) {
+  var sibs = childrenOf(newParentId);
+  var maxTs = sibs.reduce(function (m, s) { return Math.max(m, s.item.ts || 0); }, 0);
+  var patch = {};
+  patch[id] = { parentId: newParentId, ts: maxTs + 1000 };
+  setCollapsed(newParentId, false);
+  updateFields(patch);
+}
+function addPresets() {
+  var existingTop = {};
+  topItems().forEach(function (t) { existingTop[t.item.name] = true; });
+  var ts = Date.now();
+  PRESET_TREE.forEach(function (g, gi) {
+    if (existingTop[g.name]) return;
+    var pid = pushItem({ name: g.name, parentId: null, checked: false, ts: ts + gi * 1000 });
+    if (!pid) return;
+    g.children.forEach(function (name, i) {
+      pushItem({ name: name, parentId: pid, checked: false, ts: ts + gi * 1000 + i + 1 });
+    });
+  });
+}
+
+/* ===== ドラッグ並び替え（MS To Do風： 長押し or ハンドルで開始し、行が指に追従する） ===== */
+var drag = null;
+var dragCandidate = null;
+function rowBlock(li) {
+  var els = [li];
+  if (!li.classList.contains("child-row")) {
+    var n = li.nextElementSibling;
+    while (n && n.classList.contains("child-row")) { els.push(n); n = n.nextElementSibling; }
+  }
+  return els;
+}
+function clearDropMarks() {
+  var marked = listWrap.querySelectorAll(".drop-target");
+  for (var i = 0; i < marked.length; i++) marked[i].classList.remove("drop-target");
+}
+function isInteractiveTarget(t) {
+  return !!(t.closest && t.closest("input, button, a"));
+}
+function rowFromTarget(t) {
+  return t.closest ? t.closest("li[data-id]") : null;
+}
+function layoutTopOf(el) {
+  // transformの影響を受けないレイアウト上の上端（viewport座標）
+  var ul = drag ? drag.ul : el.parentElement;
+  return ul.getBoundingClientRect().top + (el.offsetTop - ul.offsetTop);
+}
+function beginDrag(li, clientY) {
+  var block = rowBlock(li);
+  drag = {
+    id: li.getAttribute("data-id"),
+    isChild: li.classList.contains("child-row"),
+    parentId: li.getAttribute("data-parent") || null,
+    block: block,
+    ul: li.parentElement,
+    startY: clientY,
+    lastY: clientY,
+    startTop: 0,
+    layoutTop: 0,
+    dy: 0,
+    dropParentId: null,
+    moved: false,
+    raf: 0
+  };
+  drag.startTop = layoutTopOf(li);
+  drag.layoutTop = drag.startTop;
+  block.forEach(function (el) {
+    el.classList.add("drag-lift");
+    el.style.position = "relative";
+    el.style.zIndex = "5";
+  });
+  if (navigator.vibrate) { try { navigator.vibrate(10); } catch (e) {} }
+  drag.raf = requestAnimationFrame(dragTick);
+}
+function dragTick() {
+  if (!drag) return;
+  var mr = mainScroll.getBoundingClientRect();
+  var y = drag.lastY;
+  var scrolled = false;
+  if (y < mr.top + 56) { mainScroll.scrollTop -= 14; scrolled = true; }
+  else if (y > mr.bottom - 56) { mainScroll.scrollTop += 14; scrolled = true; }
+  if (scrolled) dragMoveTo(y);
+  drag.raf = requestAnimationFrame(dragTick);
+}
+function setDragTransform() {
+  if (!drag) return;
+  var tf = "translateY(" + drag.dy + "px)";
+  drag.block.forEach(function (el) { el.style.transform = tf; });
+}
+function flipAnimate(ul, mutate) {
+  var rows = Array.prototype.slice.call(ul.children);
+  var tops = {};
+  rows.forEach(function (r) { tops[r.getAttribute("data-id")] = r.getBoundingClientRect().top; });
+  mutate();
+  rows.forEach(function (r) {
+    if (drag && drag.block.indexOf(r) >= 0) return;
+    var old = tops[r.getAttribute("data-id")];
+    if (old === undefined) return;
+    var dy = old - r.getBoundingClientRect().top;
+    if (dy) {
+      r.style.transition = "none";
+      r.style.transform = "translateY(" + dy + "px)";
+      requestAnimationFrame(function () {
+        r.style.transition = "transform 180ms ease";
+        r.style.transform = "";
+      });
+    }
+  });
+}
+function dragMoveTo(clientY) {
+  if (!drag) return;
+  drag.moved = true;
+  drag.lastY = clientY;
+  var desired = drag.startTop + (clientY - drag.startY);
+  drag.dy = desired - drag.layoutTop;
+  setDragTransform();
+  drag.dropParentId = null;
+  clearDropMarks();
+  var rows = Array.prototype.slice.call(drag.ul.children);
+  if (drag.isChild) {
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      if (r.classList.contains("child-row") || drag.block.indexOf(r) >= 0) continue;
+      var pid = r.getAttribute("data-id");
+      if (!pid || pid === drag.parentId) continue;
+      var rTop = layoutTopOf(r);
+      if (clientY >= rTop && clientY <= rTop + r.offsetHeight) {
+        drag.dropParentId = pid;
+        r.classList.add("drop-target");
+        return;
+      }
+    }
+  }
+  var target = null, before = true;
+  for (var j = 0; j < rows.length; j++) {
+    var row = rows[j];
+    if (drag.block.indexOf(row) >= 0) continue;
+    if (drag.isChild) {
+      if (!row.classList.contains("child-row")) continue;
+      if ((row.getAttribute("data-parent") || null) !== drag.parentId) continue;
+    } else {
+      if (row.classList.contains("child-row")) continue;
+    }
+    var mid = layoutTopOf(row) + row.offsetHeight / 2;
+    if (clientY < mid) { target = row; before = true; break; }
+    target = row; before = false;
+  }
+  if (!target) return;
+  var first = drag.block[0], last = drag.block[drag.block.length - 1];
+  var insertion = null;
+  if (before) {
+    if (target === first) return;
+    insertion = function () { drag.block.forEach(function (el) { drag.ul.insertBefore(el, target); }); };
+  } else {
+    var tBlock = rowBlock(target);
+    var anchor = tBlock[tBlock.length - 1];
+    if (anchor === last) return;
+    var ref = anchor.nextElementSibling;
+    insertion = function () { drag.block.forEach(function (el) { drag.ul.insertBefore(el, ref); }); };
+  }
+  flipAnimate(drag.ul, insertion);
+  drag.layoutTop = layoutTopOf(drag.block[0]);
+  drag.dy = desired - drag.layoutTop;
+  setDragTransform();
+}
+function endDrag() {
+  if (!drag) return;
+  var ds = drag;
+  drag = null;
+  if (ds.raf) cancelAnimationFrame(ds.raf);
+  clearDropMarks();
+  var finish = function () {
+    ds.block.forEach(function (el) {
+      el.classList.remove("drag-lift");
+      el.style.transform = "";
+      el.style.transition = "";
+      el.style.position = "";
+      el.style.zIndex = "";
+    });
+    if (ds.isChild && ds.dropParentId) { moveItemToParent(ds.id, ds.dropParentId); return; }
+    var rows = Array.prototype.slice.call(ds.ul.children);
+    var ordered = [];
+    rows.forEach(function (r) {
+      if (ds.isChild) {
+        if (r.classList.contains("child-row") && (r.getAttribute("data-parent") || null) === ds.parentId) ordered.push(r.getAttribute("data-id"));
+      } else {
+        if (!r.classList.contains("child-row")) ordered.push(r.getAttribute("data-id"));
+      }
+    });
+    var current = (ds.isChild ? childrenOf(ds.parentId) : topItems()).map(function (x) { return x.id; });
+    var changed = ordered.length !== current.length || ordered.some(function (id, i) { return id !== current[i]; });
+    if (changed) setSiblingOrder(ordered);
+    else render();
+  };
+  if (ds.moved) {
+    ds.block.forEach(function (el) { el.style.transition = "transform 180ms ease"; el.style.transform = "translateY(0px)"; });
+    setTimeout(finish, 190);
+  } else {
+    finish();
+  }
+}
+
+/* ===== Firebase移行（旧形式→リスト形式） ===== */
+function migrateFirebase(rootRef, oldItems) {
+  var listRef = rootRef.child("lists").push();
+  var listId = listRef.key;
+  var converted = {};
+  if (oldItems && Object.keys(oldItems).length) {
+    var byCat = {};
+    Object.keys(oldItems).forEach(function (id) {
+      var it = oldItems[id];
+      var cat = MIGRATION_CATS.indexOf(it.cat) >= 0 ? it.cat : "遊び・その他";
+      (byCat[cat] = byCat[cat] || []).push(it);
+    });
+    var ts = Date.now();
+    MIGRATION_CATS.forEach(function (cat, ci) {
+      var arr = byCat[cat];
+      if (!arr || !arr.length) return;
+      arr.sort(function (a, b) { return (a.ts || 0) - (b.ts || 0); });
+      var pid = rootRef.child("lists").child(listId).child("items").push().key;
+      converted[pid] = { name: cat, parentId: null, checked: false, ts: ts + ci * 1000 };
+      arr.forEach(function (it, i) {
+        var cid = rootRef.child("lists").child(listId).child("items").push().key;
+        converted[cid] = { name: it.name, parentId: pid, checked: !!it.checked, ts: ts + ci * 1000 + i + 1 };
+      });
+    });
+  } else {
+    var tmp = presetItemsObj();
+    Object.keys(tmp).forEach(function (k) { converted[k] = tmp[k]; });
+  }
+  var upd = {};
+  var listObj = { name: "買い物", ts: Date.now() };
+  listObj.items = converted;
+  upd["lists/" + listId] = listObj;
+  upd["items"] = null;
+  return rootRef.update(upd);
+}
+
+/* ===== 入室 ===== */
+function attachListsListener() {
+  listsRef.on("value", function (snap) {
+    allData = snap.val() || {};
+    syncFromAllData();
+    setConn(true, "同期中（家族と共有しています）");
+    updateTargetBar();
+    render();
+  }, function (err) { setConn(false, "接続エラー：" + err.message); });
+}
+function attachGroupsListener() {
+  if (!groupsRef) return;
+  groupsRef.on("value", function (snap) {
+    groups = snap.val() || {};
+    render();
+  }, function () {});
+}
+function enterRoom(code) {
+  roomCode = code;
+  loadCollapsed();
+  loadGCollapsed();
+  localMode = !(CONFIG_READY && typeof firebase !== "undefined");
+  if (localMode) {
+    setConn(false, "ローカルモード（この端末内だけ・同期しません）");
+    loadLocal();
+    render();
+    return;
+  }
+  if (!db) { firebase.initializeApp(FIREBASE_CONFIG); db = firebase.database(); }
+  var rootRef = db.ref("rooms/" + code);
+  listsRef = rootRef.child("lists");
+  groupsRef = rootRef.child("groups");
+  rootRef.once("value").then(function (snap) {
+    var val = snap.val() || {};
+    var p = val.lists ? Promise.resolve() : migrateFirebase(rootRef, val.items || {});
+    return p;
+  }).then(function () {
+    attachListsListener();
+    attachGroupsListener();
+  }).catch(function () {
+    setConn(false, "接続エラー（移行に失敗しました）");
+    attachListsListener();
+    attachGroupsListener();
+  });
+}
+
+/* ===== イベント ===== */
+/* ===== テーマ（ダークモード） ===== */
+function currentTheme() {
+  var de = document.documentElement;
+  return (de && de.getAttribute("data-theme")) || "light";
+}
+function applyTheme(theme) {
+  var de = document.documentElement;
+  if (de) de.setAttribute("data-theme", theme);
+  try { localStorage.setItem("shoppingList.theme", theme); } catch (e) {}
+  var btn = $("themeBtn");
+  if (btn) btn.textContent = theme === "dark" ? "☀️" : "🌙";
+  var meta = document.getElementById("metaThemeColor");
+  if (meta) meta.setAttribute("content", theme === "dark" ? "#16171a" : "#2e7d4f");
+}
+(function initThemeBtn() {
+  var btn = $("themeBtn");
+  if (!btn) return;
+  btn.textContent = currentTheme() === "dark" ? "☀️" : "🌙";
+  btn.addEventListener("click", function () {
+    applyTheme(currentTheme() === "dark" ? "light" : "dark");
+  });
+})();
+
+$("menuBtn").addEventListener("click", function () {
+  sidebar.classList.add("open");
+  sidebarBackdrop.classList.add("show");
+});
+sidebarBackdrop.addEventListener("click", closeDrawer);
+$("shareBtn").addEventListener("click", function () {
+  var url = location.origin + location.pathname;
+  var text = "買い物リスト\n" + url;
+  function done() { $("shareBtn").textContent = "コピーしました ✓"; setTimeout(function () { $("shareBtn").textContent = "共有リンクをコピー"; }, 2000); }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done, function () { window.prompt("このリンクを家族に送ってください", url); });
+  } else { window.prompt("このリンクを家族に送ってください", url); }
+});
+$("newListBtn").addEventListener("click", function () {
+  var name = window.prompt("新しいリストの名前を入力してください（例： 買い物、旅行）", "");
+  if (name && name.trim()) addList(name.trim());
+});
+$("newGroupBtn").addEventListener("click", function () {
+  var name = window.prompt("新しいグループの名前を入力してください（例： 持っていくものリスト）", "");
+  if (name && name.trim()) addGroup(name.trim());
+});
+$("groupSelect").addEventListener("change", function () {
+  if (!currentListId) return;
+  setListGroup(currentListId, $("groupSelect").value || null);
+});
+sidebarLists.addEventListener("click", function (e) {
+  if (Date.now() < sideClickSuppressUntil) return;
+  var t = e.target;
+  var gdel = t.getAttribute && t.getAttribute("data-gdel");
+  if (gdel) { deleteGroup(gdel); return; }
+  var gh = t.closest ? t.closest("[data-group]") : null;
+  var gid = gh ? gh.getAttribute("data-group") : (t.getAttribute && t.getAttribute("data-group"));
+  if (gid) { setGCollapsed(gid, !isGCollapsed(gid)); renderSidebar(); return; }
+  var li = t.closest ? t.closest("[data-list]") : null;
+  var lid = li ? li.getAttribute("data-list") : (t.getAttribute && t.getAttribute("data-list"));
+  if (lid) switchList(lid);
+});
+
+/* ===== サイドバー：リストをグループへドラッグ ===== */
+var sideDrag = null;
+var sideClickSuppressUntil = 0;
+function clearSideDropMarks() {
+  var rows = sidebarLists.querySelectorAll("li");
+  for (var i = 0; i < rows.length; i++) {
+    rows[i].classList.remove("drop-target");
+    rows[i].classList.remove("drop-before");
+    rows[i].classList.remove("drop-after");
+  }
+}
+function setEntryTs(kind, id, ts) {
+  if (localMode) {
+    if (kind === "list") { if (localData.lists[id]) localData.lists[id].ts = ts; }
+    else if (localData.groups[id]) localData.groups[id].ts = ts;
+    lists = localData.lists;
+    groups = localData.groups;
+    persistLocal();
+    return;
+  }
+  if (kind === "list") { if (listsRef) listsRef.child(id).update({ ts: ts }); }
+  else if (groupsRef) groupsRef.child(id).update({ ts: ts });
+}
+function renormalizeListOrder(ids) {
+  var base = Date.now();
+  ids.forEach(function (id, i) { setEntryTs("list", id, base + i * 1000); });
+}
+function topLevelEntries(excludeListId) {
+  var arr = [];
+  sortedLists().forEach(function (l) {
+    if ((!l.groupId || !groups[l.groupId]) && l.id !== excludeListId) arr.push({ kind: "list", id: l.id, ts: l.ts });
+  });
+  sortedGroups().forEach(function (g) { arr.push({ kind: "group", id: g.id, ts: g.ts }); });
+  arr.sort(function (a, b) { return a.ts - b.ts; });
+  return arr;
+}
+function renormalizeTopLevel(entries) {
+  var base = Date.now();
+  entries.forEach(function (e, i) { setEntryTs(e.kind, e.id, base + i * 1000); });
+}
+function assignListToGroupEnd(lid, gid) {
+  var sib = sortedLists().filter(function (l) { return l.groupId === gid && l.id !== lid; });
+  sib.push({ id: lid });
+  if ((lists[lid].groupId || null) !== gid) setListGroup(lid, gid);
+  renormalizeListOrder(sib.map(function (l) { return l.id; }));
+  if (localMode) render();
+}
+function reorderListTo(lid, dt) {
+  var target = lists[dt.id];
+  if (!target) { renderSidebar(); return; }
+  var setGid = target.groupId && groups[target.groupId] ? target.groupId : null;
+  if (setGid) {
+    var sib = sortedLists().filter(function (l) { return l.groupId === setGid && l.id !== lid; });
+    var i = -1;
+    sib.forEach(function (l, j) { if (l.id === dt.id) i = j; });
+    if (i < 0) { renderSidebar(); return; }
+    if (dt.pos === "after") i++;
+    sib.splice(i, 0, { id: lid });
+    if ((lists[lid].groupId || null) !== setGid) setListGroup(lid, setGid);
+    renormalizeListOrder(sib.map(function (l) { return l.id; }));
+  } else {
+    if ((lists[lid].groupId || null) !== null) setListGroup(lid, null);
+    var tops = topLevelEntries(lid);
+    var j = -1;
+    tops.forEach(function (e, k) { if (e.kind === "list" && e.id === dt.id) j = k; });
+    if (j < 0) { renderSidebar(); return; }
+    if (dt.pos === "after") j++;
+    tops.splice(j, 0, { kind: "list", id: lid });
+    renormalizeTopLevel(tops);
+  }
+  if (localMode) render();
+}
+function reorderGroupTo(gid, dt) {
+  var tops = topLevelEntries(null).filter(function (e) { return !(e.kind === "group" && e.id === gid); });
+  var j = -1;
+  tops.forEach(function (e, k) { if (e.kind === dt.kind && e.id === dt.id) j = k; });
+  if (j < 0) { renderSidebar(); return; }
+  if (dt.pos === "after") j++;
+  tops.splice(j, 0, { kind: "group", id: gid });
+  renormalizeTopLevel(tops);
+  if (localMode) render();
+}
+function sideDragCleanup() {
+  if (!sideDrag) return;
+  var d = sideDrag;
+  sideDrag = null;
+  document.removeEventListener("pointermove", sideDragMove, true);
+  document.removeEventListener("pointerup", sideDragEnd, true);
+  document.removeEventListener("pointercancel", sideDragEnd, true);
+  if (d.li) {
+    d.li.classList.remove("drag-lift");
+    d.li.style.position = "";
+    d.li.style.left = "";
+    d.li.style.top = "";
+    d.li.style.width = "";
+    d.li.style.zIndex = "";
+    d.li.style.pointerEvents = "";
+    d.li.style.transform = "";
+  }
+  clearSideDropMarks();
+}
+function updateSideDropTarget() {
+  var d = sideDrag;
+  if (!d || !d.active) return;
+  clearSideDropMarks();
+  d.dropTarget = null;
+  var under = document.elementFromPoint ? document.elementFromPoint(d.lastX, d.lastY) : null;
+  if (!under || !under.closest) return;
+  var rowList = under.closest("[data-list]");
+  var rowGroup = under.closest("[data-group]");
+  if (d.kind === "list") {
+    if (rowGroup && rowGroup.getAttribute("data-group")) {
+      rowGroup.classList.add("drop-target");
+      d.dropTarget = { type: "assign", gid: rowGroup.getAttribute("data-group") };
+      return;
+    }
+    if (rowList) {
+      var tid = rowList.getAttribute("data-list");
+      if (tid && tid !== d.lid) {
+        var rect = rowList.getBoundingClientRect();
+        var pos = d.lastY < rect.top + rect.height / 2 ? "before" : "after";
+        rowList.classList.add(pos === "before" ? "drop-before" : "drop-after");
+        d.dropTarget = { type: "reorder", kind: "list", id: tid, pos: pos };
+      }
+    }
+  } else {
+    var anchor = null, anchorEl = null;
+    if (rowGroup) {
+      anchor = { kind: "group", id: rowGroup.getAttribute("data-group") };
+      anchorEl = rowGroup;
+    } else if (rowList) {
+      var tl = lists[rowList.getAttribute("data-list")];
+      if (tl) {
+        if (tl.groupId && groups[tl.groupId]) {
+          anchor = { kind: "group", id: tl.groupId };
+          anchorEl = sidebarLists.querySelector('[data-group="' + tl.groupId + '"]');
+        } else {
+          anchor = { kind: "list", id: tl.id };
+          anchorEl = rowList;
+        }
+      }
+    }
+    if (anchor && anchor.id !== d.gid && anchorEl) {
+      var r2 = anchorEl.getBoundingClientRect();
+      var p2 = d.lastY < r2.top + r2.height / 2 ? "before" : "after";
+      anchorEl.classList.add(p2 === "before" ? "drop-before" : "drop-after");
+      d.dropTarget = { type: "reorder", kind: anchor.kind, id: anchor.id, pos: p2 };
+    }
+  }
+}
+function sideDragMove(e) {
+  if (!sideDrag) return;
+  var d = sideDrag;
+  d.lastX = e.clientX;
+  d.lastY = e.clientY;
+  if (!d.active) {
+    var dx = e.clientX - d.startX, dy = e.clientY - d.startY;
+    if (Math.sqrt(dx * dx + dy * dy) < 6) return;
+    d.active = true;
+    var rect = d.li.getBoundingClientRect();
+    d.li.classList.add("drag-lift");
+    d.li.style.position = "fixed";
+    d.li.style.left = rect.left + "px";
+    d.li.style.top = rect.top + "px";
+    d.li.style.width = rect.width + "px";
+    d.li.style.zIndex = "80";
+    d.li.style.pointerEvents = "none";
+    if (navigator.vibrate) { try { navigator.vibrate(10); } catch (err) {} }
+  }
+  d.li.style.transform = "translate(" + (e.clientX - d.startX) + "px," + (e.clientY - d.startY) + "px)";
+  if (!d.rafPending) {
+    d.rafPending = true;
+    var raf = window.requestAnimationFrame || function (f) { f(); };
+    raf(function () {
+      if (!sideDrag) return;
+      sideDrag.rafPending = false;
+      updateSideDropTarget();
+    });
+  }
+}
+function sideDragEnd() {
+  if (!sideDrag) return;
+  var d = sideDrag;
+  var wasActive = d.active;
+  if (wasActive) updateSideDropTarget();
+  var dt = d.dropTarget;
+  sideDragCleanup();
+  if (wasActive) {
+    sideClickSuppressUntil = Date.now() + 350;
+    if (d.kind === "list") {
+      if (dt && dt.type === "assign" && lists[d.lid] && lists[d.lid].groupId !== dt.gid) assignListToGroupEnd(d.lid, dt.gid);
+      else if (dt && dt.type === "reorder") reorderListTo(d.lid, dt);
+      else renderSidebar();
+    } else {
+      if (dt && dt.type === "reorder") reorderGroupTo(d.gid, dt);
+      else renderSidebar();
+    }
+  }
+}
+sidebarLists.addEventListener("pointerdown", function (e) {
+  if (sideDrag) sideDragCleanup();
+  var t = e.target;
+  if (!t.closest) return;
+  var viaHandle = !!(t.getAttribute && t.getAttribute("data-shandle"));
+  var li = t.closest("[data-list]");
+  if (li) {
+    if (e.pointerType === "touch" && !viaHandle) return;
+    sideDrag = { kind: "list", lid: li.getAttribute("data-list"), li: li, startX: e.clientX, startY: e.clientY, active: false, dropTarget: null, lastX: e.clientX, lastY: e.clientY, rafPending: false };
+  } else {
+    var gh = t.closest("[data-group]");
+    if (!gh) return;
+    if (t.getAttribute && t.getAttribute("data-gdel")) return;
+    if (e.pointerType === "touch" && !viaHandle) return;
+    sideDrag = { kind: "group", gid: gh.getAttribute("data-group"), li: gh, startX: e.clientX, startY: e.clientY, active: false, dropTarget: null, lastX: e.clientX, lastY: e.clientY, rafPending: false };
+  }
+  document.addEventListener("pointermove", sideDragMove, true);
+  document.addEventListener("pointerup", sideDragEnd, true);
+  document.addEventListener("pointercancel", sideDragEnd, true);
+});
+$("addBtn").addEventListener("click", function () {
+  var name = addName.value.trim();
+  if (!name) { addMsg.textContent = "アイテム名を入力してください。"; return; }
+  addMsg.textContent = "";
+  var pid = null;
+  if (addTargetParentId && items[addTargetParentId] && !items[addTargetParentId].parentId) {
+    pid = addTargetParentId;
+    setCollapsed(pid, false);
+  }
+  pushItem({ name: name, parentId: pid, checked: false, ts: Date.now() });
+  addName.value = "";
+  addName.focus();
+  if (localMode) render();
+});
+addName.addEventListener("keydown", function (e) { if (e.key === "Enter") $("addBtn").click(); });
+$("addTargetClear").addEventListener("click", function () {
+  addTargetParentId = null;
+  updateTargetBar();
+  addName.focus();
+});
+listWrap.addEventListener("click", function (e) {
+  var t = e.target;
+  var act = t.getAttribute && t.getAttribute("data-act");
+  if (!act) return;
+  var id = t.getAttribute("data-id");
+  if (act === "del") {
+    var kids = childrenOf(id);
+    if (kids.length) {
+      if (!window.confirm("「" + items[id].name + "」とその子アイテム" + kids.length + "件を削除します。よろしいですか？")) return;
+      removeItems([id].concat(kids.map(function (k) { return k.id; })));
+    } else {
+      removeItems([id]);
+    }
+    if (addTargetParentId === id) { addTargetParentId = null; updateTargetBar(); }
+  } else if (act === "addchild") {
+    addTargetParentId = id;
+    setCollapsed(id, false);
+    updateTargetBar();
+    render();
+    addName.focus();
+  } else if (act === "collapse") {
+    setCollapsed(id, !isCollapsed(id));
+    render();
+  } else if (act === "rename") {
+    if (renamingId !== id) { renamingId = id; render(); }
+  }
+});
+function renameItem(id, name) {
+  if (localMode) {
+    items[id].name = name;
+    persistLocal();
+    render();
+  } else {
+    var patch = {};
+    patch[id] = { name: name };
+    updateFields(patch);
+  }
+}
+function commitRename(save) {
+  if (!renamingId) return;
+  var id = renamingId;
+  renamingId = null;
+  var input = listWrap.querySelector ? listWrap.querySelector(".rename-input") : null;
+  if (save && input) {
+    var name = input.value.trim();
+    if (name && items[id] && name !== items[id].name) { renameItem(id, name); return; }
+  }
+  render();
+}
+listWrap.addEventListener("keydown", function (e) {
+  var t = e.target;
+  if (!t.getAttribute || !t.getAttribute("data-rename")) return;
+  if (e.key === "Enter") { e.preventDefault(); commitRename(true); }
+  else if (e.key === "Escape") { commitRename(false); }
+});
+listWrap.addEventListener("focusout", function (e) {
+  var t = e.target;
+  if (t.getAttribute && t.getAttribute("data-rename")) commitRename(true);
+});
+listWrap.addEventListener("change", function (e) {
+  var t = e.target;
+  if (t.getAttribute && t.getAttribute("data-act") === "toggle") {
+    toggleItem(t.getAttribute("data-id"), t.checked);
+  }
+});
+/* ドラッグ開始の配線： マウスは少し動かしたら、タッチは長押し（ハンドルは即時） */
+listWrap.addEventListener("pointerdown", function (e) {
+  if (e.pointerType !== "mouse") return;
+  if (isInteractiveTarget(e.target)) return;
+  var li = rowFromTarget(e.target);
+  if (!li) return;
+  e.preventDefault();
+  dragCandidate = { li: li, x: e.clientX, y: e.clientY, mouse: true };
+});
+window.addEventListener("pointermove", function (e) {
+  if (e.pointerType === "touch") return;
+  if (drag) { dragMoveTo(e.clientY); return; }
+  if (dragCandidate && dragCandidate.mouse) {
+    if (Math.abs(e.clientY - dragCandidate.y) > 5 || Math.abs(e.clientX - dragCandidate.x) > 5) {
+      var li = dragCandidate.li;
+      dragCandidate = null;
+      beginDrag(li, e.clientY);
+      dragMoveTo(e.clientY);
+    }
+  }
+});
+window.addEventListener("pointerup", function () {
+  if (drag) endDrag();
+  dragCandidate = null;
+});
+window.addEventListener("pointercancel", function () {
+  if (drag) endDrag();
+  dragCandidate = null;
+});
+listWrap.addEventListener("touchstart", function (e) {
+  if (drag) return;
+  var t = e.target;
+  if (isInteractiveTarget(t)) return;
+  var li = rowFromTarget(t);
+  if (!li) return;
+  var touch = e.touches[0];
+  var immediate = !!(t.getAttribute && t.getAttribute("data-handle"));
+  dragCandidate = { li: li, x: touch.clientX, y: touch.clientY, touch: true, timer: null };
+  if (!immediate) {
+    dragCandidate.timer = setTimeout(function () {
+      if (dragCandidate && dragCandidate.touch) {
+        beginDrag(dragCandidate.li, dragCandidate.y);
+        dragCandidate = null;
+      }
+    }, 400);
+  }
+}, { passive: true });
+listWrap.addEventListener("touchmove", function (e) {
+  if (drag) {
+    e.preventDefault();
+    dragMoveTo(e.touches[0].clientY);
+    return;
+  }
+  if (dragCandidate && dragCandidate.touch) {
+    var touch = e.touches[0];
+    var movedFar = Math.abs(touch.clientY - dragCandidate.y) > 12 || Math.abs(touch.clientX - dragCandidate.x) > 12;
+    if (dragCandidate.timer) {
+      if (movedFar) { clearTimeout(dragCandidate.timer); dragCandidate = null; }
+    } else if (movedFar) {
+      var li = dragCandidate.li;
+      dragCandidate = null;
+      beginDrag(li, touch.clientY);
+      e.preventDefault();
+      dragMoveTo(touch.clientY);
+    }
+  }
+}, { passive: false });
+function onTouchEnd() {
+  if (dragCandidate && dragCandidate.timer) clearTimeout(dragCandidate.timer);
+  dragCandidate = null;
+  if (drag) endDrag();
+}
+listWrap.addEventListener("touchend", onTouchEnd);
+listWrap.addEventListener("touchcancel", onTouchEnd);
+$("resetChecksBtn").addEventListener("click", function () {
+  var patch = {};
+  leaves().forEach(function (x) { if (x.item.checked) patch[x.id] = { checked: false }; });
+  if (Object.keys(patch).length) updateItems(patch);
+});
+$("deleteListBtn").addEventListener("click", deleteCurrentList);
+
+/* ===== 起動： 家族のリストに自動入室（合言葉なし） ===== */
+(function init() {
+  var m = /[?&]room=([^&]+)/.exec(location.search || "");
+  var code = m ? decodeURIComponent(m[1]) : DEFAULT_ROOM;
+  enterRoom(validRoomCode(code) ? code : DEFAULT_ROOM);
+})();
+</script>
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("sw.js").catch(function () {});
+  });
+}
+</script>
+</body>
+</html>
