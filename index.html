@@ -190,6 +190,7 @@
 
       <div class="card">
         <div class="toolbar">
+          <button id="resetUsualBtn" class="btn-sub">いつものやつを全部チェック戻す</button>
           <button id="deleteListBtn" class="btn-danger">このリストを削除</button>
         </div>
       </div>
@@ -342,20 +343,20 @@ function itemRow(id, it, isChild) {
   var cls = (kids.length ? "parent-row" : (isChild ? "child-row" : "")) + (checked ? " done" : "");
   var html = '<li class="' + cls + '" data-id="' + escapeHtml(id) + '" data-parent="' + escapeHtml(it.parentId || "") + '">';
   if (kids.length) html += '<button class="chev" data-act="collapse" data-id="' + escapeHtml(id) + '">' + (isCollapsed(id) ? "▸" : "▾") + "</button>";
-  if (!it.isDoneParent) {
+  if (!it.isDoneParent && !it.isUsualParent) {
     html += '<span class="handle" data-handle="1" data-id="' + escapeHtml(id) + '">☰</span>' +
       '<input type="checkbox" data-act="toggle" data-id="' + escapeHtml(id) + '"' + (checked ? " checked" : "") + ">";
   }
   if (renamingId === id) {
     html += '<input type="text" class="rename-input" data-rename="' + escapeHtml(id) + '" value="' + escapeHtml(it.name) + '">';
-  } else if (it.isDoneParent) {
+  } else if (it.isDoneParent || it.isUsualParent) {
     html += '<span class="name">' + escapeHtml(it.name) + "</span>";
   } else {
     html += '<span class="name" data-act="rename" data-id="' + escapeHtml(id) + '">' + escapeHtml(it.name) + "</span>";
   }
   if (kids.length) html += '<span class="kidcount">' + kids.length + "件</span>";
   if (!isChild && !it.isDoneParent) html += '<button class="mini" data-act="addchild" data-id="' + escapeHtml(id) + '">子を追加</button>';
-  if (!it.isDoneParent) html += '<button class="del" data-act="del" data-id="' + escapeHtml(id) + '" aria-label="削除">✕</button>';
+  if (!it.isDoneParent && !it.isUsualParent) html += '<button class="del" data-act="del" data-id="' + escapeHtml(id) + '" aria-label="削除">✕</button>';
   html += '</li>';
   return html;
 }
@@ -365,7 +366,7 @@ function renderMain() {
   listTitle.textContent = cur ? cur.name : "リスト";
   var html = "";
   var tops = topItems().filter(function (t) { return !t.item.isDoneParent || childrenOf(t.id).length; });
-  tops.sort(function (a, b) { return (a.item.isDoneParent ? 1 : 0) - (b.item.isDoneParent ? 1 : 0); });
+  tops.sort(function (a, b) { var ra = a.item.isUsualParent ? -1 : (a.item.isDoneParent ? 1 : 0); var rb = b.item.isUsualParent ? -1 : (b.item.isDoneParent ? 1 : 0); return ra - rb; });
   if (tops.length) {
     html += '<ul class="items">';
     tops.forEach(function (t) {
@@ -467,6 +468,12 @@ function loadLocal() {
   lists = localData.lists;
   currentListId = localData.current && lists[localData.current] ? localData.current : sortedLists()[0].id;
   items = localData.items[currentListId] || {};
+  if (!usualParentId()) {
+    var uid = localId() + "-usual";
+    items[uid] = { name: "いつものやつ", parentId: null, checked: false, ts: Date.now(), isUsualParent: true };
+    localData.items[currentListId] = items;
+    persistLocal();
+  }
 }
 
 /* ===== 保存層 ===== */
@@ -494,6 +501,7 @@ function switchList(id) {
   addTargetParentId = null;
   if (localMode) { localData.current = id; items = localData.items[id] || {}; persistLocal(); }
   else items = itemsOf(id);
+  ensureUsualParent();
   updateTargetBar();
   closeDrawer();
   render();
@@ -612,6 +620,18 @@ function doneParentId() {
   Object.keys(items).forEach(function (id) { if (items[id].isDoneParent) found = id; });
   return found;
 }
+function usualParentId() {
+  var found = null;
+  Object.keys(items).forEach(function (id) { if (items[id].isUsualParent) found = id; });
+  return found;
+}
+var creatingUsualFor = null;
+function ensureUsualParent() {
+  if (!currentListId || usualParentId()) return;
+  if (creatingUsualFor === currentListId) return;
+  creatingUsualFor = currentListId;
+  pushItem({ name: "いつものやつ", parentId: null, checked: false, ts: Date.now(), isUsualParent: true });
+}
 var creatingDoneFor = null;
 function ensureDoneParent() {
   var id = doneParentId();
@@ -622,7 +642,12 @@ function ensureDoneParent() {
 }
 function toggleItem(id, checked) {
   var it = items[id];
-  if (!it || it.isDoneParent) return;
+  if (!it || it.isDoneParent || it.isUsualParent) return;
+  if (it.parentId && it.parentId === usualParentId()) {
+    var pu = {}; pu[id] = { checked: checked };
+    updateItems(pu);
+    return;
+  }
   var kids = childrenOf(id);
   var now = Date.now();
   if (checked) {
@@ -646,7 +671,8 @@ function toggleItem(id, checked) {
 }
 function normalizeChecked() {
   var doneId = doneParentId();
-  var stray = leaves().filter(function (x) { return x.item.checked && x.item.parentId !== doneId; });
+  var usualId = usualParentId();
+  var stray = leaves().filter(function (x) { return x.item.checked && x.item.parentId !== doneId && x.item.parentId !== usualId; });
   if (!stray.length) return;
   if (!doneId) doneId = ensureDoneParent();
   if (!doneId) return;
@@ -904,6 +930,7 @@ function attachListsListener() {
   listsRef.on("value", function (snap) {
     allData = snap.val() || {};
     syncFromAllData();
+    ensureUsualParent();
     normalizeChecked();
     setConn(true, "同期中（家族と共有しています）");
     updateTargetBar();
@@ -1378,6 +1405,13 @@ function onTouchEnd() {
 }
 listWrap.addEventListener("touchend", onTouchEnd);
 listWrap.addEventListener("touchcancel", onTouchEnd);
+$("resetUsualBtn").addEventListener("click", function () {
+  var uid = usualParentId();
+  if (!uid) return;
+  var patch = {};
+  childrenOf(uid).forEach(function (k) { if (k.item.checked) patch[k.id] = { checked: false }; });
+  if (Object.keys(patch).length) updateItems(patch);
+});
 $("deleteListBtn").addEventListener("click", deleteCurrentList);
 
 /* ===== 横スワイプでリスト切り替え ===== */
