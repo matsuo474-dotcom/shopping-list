@@ -72,8 +72,8 @@
   #newListBtn:hover,#newGroupBtn:hover{background:var(--hover);}
   #sidebarBackdrop{display:none;}
   /* ===== メイン ===== */
-  main{flex:1; overflow-y:auto; min-width:0;}
-  .main-inner{max-width:680px; margin:0 auto; padding:0 14px 44px;}
+  main{flex:1; overflow-y:auto; overflow-x:hidden; min-width:0;}
+  .main-inner{max-width:680px; margin:0 auto; padding:0 14px 44px; will-change:transform;}
   .sticky-top{position:sticky; top:0; z-index:6; background:var(--bg); padding:14px 0 10px;}
   h2.list-title{margin:0; font-size:23px; font-weight:700; color:var(--green-dark); display:flex; align-items:center; gap:10px;}
   .progress-wrap{margin:8px 0 10px;}
@@ -1379,6 +1379,67 @@ function onTouchEnd() {
 listWrap.addEventListener("touchend", onTouchEnd);
 listWrap.addEventListener("touchcancel", onTouchEnd);
 $("deleteListBtn").addEventListener("click", deleteCurrentList);
+
+/* ===== 横スワイプでリスト切り替え ===== */
+(function () {
+  var inner = document.querySelector(".main-inner");
+  var sw = null;
+  function neighbor(dir) {
+    var all = sortedLists();
+    var i = all.findIndex(function (l) { return l.id === currentListId; });
+    var j = i + dir;
+    return (i >= 0 && j >= 0 && j < all.length) ? all[j] : null;
+  }
+  function setX(x, animate) {
+    inner.style.transition = animate ? "transform .28s cubic-bezier(.25,.8,.35,1), opacity .28s" : "none";
+    inner.style.transform = x ? "translateX(" + x + "px)" : "";
+    inner.style.opacity = x ? String(Math.max(0.35, 1 - Math.abs(x) / (window.innerWidth * 1.4))) : "";
+  }
+  mainScroll.addEventListener("touchstart", function (e) {
+    if (drag || e.touches.length !== 1) { sw = null; return; }
+    if (isInteractiveTarget(e.target)) { sw = null; return; }
+    var t = e.touches[0];
+    sw = { x: t.clientX, y: t.clientY, dx: 0, locked: false, dead: false, t0: Date.now() };
+  }, { passive: true });
+  mainScroll.addEventListener("touchmove", function (e) {
+    if (!sw || sw.dead || drag) return;
+    var t = e.touches[0];
+    var dx = t.clientX - sw.x, dy = t.clientY - sw.y;
+    if (!sw.locked) {
+      if (Math.abs(dy) > 12 && Math.abs(dy) >= Math.abs(dx)) { sw.dead = true; return; }
+      if (Math.abs(dx) < 12 || Math.abs(dx) <= Math.abs(dy)) return;
+      sw.locked = true;
+      if (dragCandidate) { if (dragCandidate.timer) clearTimeout(dragCandidate.timer); dragCandidate = null; }
+    }
+    e.preventDefault();
+    var dir = dx < 0 ? 1 : -1;
+    sw.dx = neighbor(dir) ? dx : dx * 0.3;
+    setX(sw.dx, false);
+  }, { passive: false });
+  function finish() {
+    if (!sw) return;
+    var dx = sw.dx, locked = sw.locked, dt = Date.now() - sw.t0;
+    sw = null;
+    if (!locked) return;
+    var dir = dx < 0 ? 1 : -1;
+    var target = neighbor(dir);
+    var fast = dt < 300 && Math.abs(dx) > 40;
+    if (target && (Math.abs(dx) > window.innerWidth * 0.22 || fast)) {
+      setX(dir * -window.innerWidth, true);
+      setTimeout(function () {
+        switchList(target.id);
+        inner.style.transition = "none";
+        inner.style.transform = "translateX(" + (dir * window.innerWidth) + "px)";
+        inner.style.opacity = "0.35";
+        requestAnimationFrame(function () { requestAnimationFrame(function () { setX(0, true); }); });
+      }, 280);
+    } else {
+      setX(0, true);
+    }
+  }
+  mainScroll.addEventListener("touchend", finish);
+  mainScroll.addEventListener("touchcancel", finish);
+})();
 
 /* ===== 起動： 家族のリストに自動入室（合言葉なし） ===== */
 (function init() {
