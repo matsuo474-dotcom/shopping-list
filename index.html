@@ -366,7 +366,7 @@ function renderMain() {
   listTitle.textContent = cur ? cur.name : "リスト";
   var html = "";
   var tops = topItems().filter(function (t) { return !t.item.isDoneParent || childrenOf(t.id).length; });
-  tops.sort(function (a, b) { var ra = a.item.isUsualParent ? -1 : (a.item.isDoneParent ? 1 : 0); var rb = b.item.isUsualParent ? -1 : (b.item.isDoneParent ? 1 : 0); return ra - rb; });
+  tops.sort(function (a, b) { var ra = a.item.isDoneParent ? 2 : (a.item.isUsualParent ? 1 : 0); var rb = b.item.isDoneParent ? 2 : (b.item.isUsualParent ? 1 : 0); return ra - rb; });
   if (tops.length) {
     html += '<ul class="items">';
     tops.forEach(function (t) {
@@ -643,7 +643,7 @@ function ensureDoneParent() {
 function toggleItem(id, checked) {
   var it = items[id];
   if (!it || it.isDoneParent || it.isUsualParent) return;
-  if (it.parentId && it.parentId === usualParentId()) {
+  if (it.parentId && items[it.parentId] && items[it.parentId].isUsualParent) {
     var pu = {}; pu[id] = { checked: checked };
     updateItems(pu);
     return;
@@ -664,15 +664,32 @@ function toggleItem(id, checked) {
     updateItems(patch2);
   } else {
     var p = {};
-    if (it.parentId && it.parentId === doneParentId()) p[id] = { checked: false, parentId: null, ts: now };
+    if (it.parentId && items[it.parentId] && items[it.parentId].isDoneParent) p[id] = { checked: false, parentId: null, ts: now };
     else p[id] = { checked: false };
     updateItems(p);
   }
 }
+function dedupeSpecialParents() {
+  ["isUsualParent", "isDoneParent"].forEach(function (flag) {
+    var ids = Object.keys(items).filter(function (id) { return items[id][flag]; })
+      .sort(function (a, b) { return (items[a].ts || 0) - (items[b].ts || 0); });
+    if (ids.length <= 1) return;
+    var keep = ids[0], patch = {}, remove = [];
+    ids.slice(1).forEach(function (extra) {
+      childrenOf(extra).forEach(function (k) { patch[k.id] = { parentId: keep }; });
+      remove.push(extra);
+    });
+    if (Object.keys(patch).length) updateItems(patch);
+    removeItems(remove);
+  });
+}
 function normalizeChecked() {
+  dedupeSpecialParents();
   var doneId = doneParentId();
-  var usualId = usualParentId();
-  var stray = leaves().filter(function (x) { return x.item.checked && x.item.parentId !== doneId && x.item.parentId !== usualId; });
+  var stray = leaves().filter(function (x) {
+    var par = x.item.parentId ? items[x.item.parentId] : null;
+    return x.item.checked && !(par && (par.isDoneParent || par.isUsualParent));
+  });
   if (!stray.length) return;
   if (!doneId) doneId = ensureDoneParent();
   if (!doneId) return;

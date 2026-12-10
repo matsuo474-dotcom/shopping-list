@@ -1,7 +1,7 @@
 /* 買い物リスト Service Worker
    - 同一オリジンのGETだけを扱う（Firebase等の外部通信には触らない）
    - ページ本体はネットワーク優先（更新がすぐ反映される）、失敗時のみキャッシュ */
-var CACHE = "shopping-list-v4";
+var CACHE = "shopping-list-v5";
 var SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 
 self.addEventListener("install", function (e) {
