@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
 <title>買い物リスト</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" id="metaThemeColor" content="#2e7d4f">
@@ -1264,6 +1264,24 @@ sidebarLists.addEventListener("pointerdown", function (e) {
   document.addEventListener("pointerup", sideDragEnd, true);
   document.addEventListener("pointercancel", sideDragEnd, true);
 });
+/* キーボード表示でリストがスクロールして消えないよう、入力欄フォーカス時の自動スクロールを戻す */
+var preFocusScrollTop = null;
+addName.addEventListener("pointerdown", function () { preFocusScrollTop = mainScroll.scrollTop; });
+addName.addEventListener("focus", function () {
+  if (preFocusScrollTop === null) preFocusScrollTop = mainScroll.scrollTop;
+  var target = preFocusScrollTop;
+  [0, 60, 160, 320].forEach(function (ms) {
+    setTimeout(function () {
+      if (document.activeElement === addName && mainScroll.scrollTop !== target) mainScroll.scrollTop = target;
+    }, ms);
+  });
+});
+if (window.visualViewport) {
+  window.visualViewport.addEventListener("resize", function () {
+    if (document.activeElement === addName && preFocusScrollTop !== null) mainScroll.scrollTop = preFocusScrollTop;
+  });
+}
+addName.addEventListener("blur", function () { preFocusScrollTop = null; });
 $("addBtn").addEventListener("click", function () {
   var name = addName.value.trim();
   if (!name) { addMsg.textContent = "アイテム名を入力してください。"; return; }
@@ -1277,14 +1295,14 @@ $("addBtn").addEventListener("click", function () {
   var newTs = sibs.length ? Math.min.apply(null, sibs.map(function (x) { return x.item.ts || 0; })) - 1000 : Date.now();
   pushItem({ name: name, parentId: pid, checked: false, ts: newTs });
   addName.value = "";
-  addName.focus();
+  addName.focus({ preventScroll: true });
   if (localMode) render();
 });
 addName.addEventListener("keydown", function (e) { if (e.key === "Enter") $("addBtn").click(); });
 $("addTargetClear").addEventListener("click", function () {
   addTargetParentId = null;
   updateTargetBar();
-  addName.focus();
+  addName.focus({ preventScroll: true });
 });
 listWrap.addEventListener("click", function (e) {
   var t = e.target;
@@ -1309,7 +1327,7 @@ listWrap.addEventListener("click", function (e) {
     setCollapsed(id, false);
     updateTargetBar();
     render();
-    addName.focus();
+    addName.focus({ preventScroll: true });
   } else if (act === "collapse") {
     setCollapsed(id, !isCollapsed(id));
     render();
