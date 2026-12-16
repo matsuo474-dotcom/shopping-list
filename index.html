@@ -72,8 +72,12 @@
   #newListBtn:hover,#newGroupBtn:hover{background:var(--hover);}
   #sidebarBackdrop{display:none;}
   /* ===== メイン ===== */
-  main{flex:1; overflow-y:auto; overflow-x:hidden; min-width:0;}
-  .main-inner{max-width:680px; margin:0 auto; padding:0 14px 44px; will-change:transform;}
+  main{flex:1; overflow-y:auto; overflow-x:hidden; min-width:0; display:flex; flex-direction:column;}
+  .main-inner{max-width:680px; width:100%; margin:0 auto; padding:0 14px 14px; will-change:transform; flex:1; display:flex; flex-direction:column;}
+  #listWrap{flex:1;}
+  .add-sticky{position:sticky; bottom:0; z-index:6; background:var(--bg); padding:10px 0 12px;}
+  h2.list-title #listTitle{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  #deleteListBtn{flex:none; background:var(--card); color:var(--danger); border:1px solid var(--line); font-size:13px; padding:7px 12px;}
   .sticky-top{position:sticky; top:0; z-index:6; background:var(--bg); padding:14px 0 10px;}
   h2.list-title{margin:0; font-size:23px; font-weight:700; color:var(--green-dark); display:flex; align-items:center; gap:10px;}
   .progress-wrap{margin:8px 0 10px;}
@@ -85,7 +89,7 @@
   .addbar input[type=text]{flex:1; border:none; padding:8px 0; font-size:16px; background:none; color:var(--text); min-width:0;}
   .addbar input[type=text]:focus{outline:none;}
   .addbar button{flex:none; padding:9px 16px;}
-  #addTargetBar{display:flex; align-items:center; gap:8px; margin-top:8px; background:var(--target-bg); border:1px solid var(--target-line); color:var(--target-ink); border-radius:9px; padding:7px 10px; font-size:13.5px;}
+  #addTargetBar{display:flex; align-items:center; gap:8px; margin-bottom:8px; background:var(--target-bg); border:1px solid var(--target-line); color:var(--target-ink); border-radius:9px; padding:7px 10px; font-size:13.5px;}
   #addTargetBar .tname{font-weight:700; flex:1; word-break:break-all;}
   #addTargetClear{flex:none; background:none; border:none; color:var(--target-ink); font-size:15px; cursor:pointer; padding:2px 6px;}
   .card{background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px;}
@@ -173,26 +177,22 @@
   <main id="mainScroll">
     <div class="main-inner">
       <div class="sticky-top">
-        <h2 class="list-title"><span id="listTitle">リスト</span></h2>
+        <h2 class="list-title"><span id="listTitle">リスト</span><button id="deleteListBtn">削除</button></h2>
+      </div>
+
+      <div id="listWrap"></div>
+
+      <div class="add-sticky">
+        <div id="addTargetBar" class="hidden">
+          <span>追加先：</span><span class="tname" id="addTargetName"></span><span>の子</span>
+          <button id="addTargetClear" aria-label="追加先を解除">✕</button>
+        </div>
         <div class="addbar">
           <span class="plus">＋</span>
           <input type="text" id="addName" placeholder="アイテムを追加">
           <button id="addBtn" class="btn-primary">追加</button>
         </div>
-        <div id="addTargetBar" class="hidden">
-          <span>追加先：</span><span class="tname" id="addTargetName"></span><span>の子</span>
-          <button id="addTargetClear" aria-label="追加先を解除">✕</button>
-        </div>
         <div id="addMsg" class="msg"></div>
-      </div>
-
-      <div id="listWrap"></div>
-
-      <div class="card">
-        <div class="toolbar">
-          <button id="resetUsualBtn" class="btn-sub">いつものやつを全部チェック戻す</button>
-          <button id="deleteListBtn" class="btn-danger">このリストを削除</button>
-        </div>
       </div>
     </div>
   </main>
@@ -355,6 +355,7 @@ function itemRow(id, it, isChild) {
     html += '<span class="name" data-act="rename" data-id="' + escapeHtml(id) + '">' + escapeHtml(it.name) + "</span>";
   }
   if (kids.length) html += '<span class="kidcount">' + kids.length + "件</span>";
+  if (it.isUsualParent) html += '<button class="mini" data-act="resetusual" data-id="' + escapeHtml(id) + '">戻す</button>';
   if (!isChild && !it.isDoneParent) html += '<button class="mini" data-act="addchild" data-id="' + escapeHtml(id) + '">子を追加</button>';
   if (!it.isDoneParent && !it.isUsualParent) html += '<button class="del" data-act="del" data-id="' + escapeHtml(id) + '" aria-label="削除">✕</button>';
   html += '</li>';
@@ -378,7 +379,7 @@ function renderMain() {
     html += "</ul>";
   }
   if (!tops.length) {
-    html = '<p class="empty">まだアイテムがありません。上の欄から追加してください。</p>';
+    html = '<p class="empty">まだアイテムがありません。下の欄から追加してください。</p>';
   }
   listWrap.innerHTML = html;
   if (renamingId && listWrap.querySelector) {
@@ -1272,7 +1273,9 @@ $("addBtn").addEventListener("click", function () {
     pid = addTargetParentId;
     setCollapsed(pid, false);
   }
-  pushItem({ name: name, parentId: pid, checked: false, ts: Date.now() });
+  var sibs = childrenOf(pid).filter(function (x) { return !x.item.isUsualParent && !x.item.isDoneParent; });
+  var newTs = sibs.length ? Math.min.apply(null, sibs.map(function (x) { return x.item.ts || 0; })) - 1000 : Date.now();
+  pushItem({ name: name, parentId: pid, checked: false, ts: newTs });
   addName.value = "";
   addName.focus();
   if (localMode) render();
@@ -1297,6 +1300,10 @@ listWrap.addEventListener("click", function (e) {
       removeItems([id]);
     }
     if (addTargetParentId === id) { addTargetParentId = null; updateTargetBar(); }
+  } else if (act === "resetusual") {
+    var patch = {};
+    childrenOf(id).forEach(function (k) { if (k.item.checked) patch[k.id] = { checked: false }; });
+    if (Object.keys(patch).length) updateItems(patch);
   } else if (act === "addchild") {
     addTargetParentId = id;
     setCollapsed(id, false);
@@ -1422,13 +1429,6 @@ function onTouchEnd() {
 }
 listWrap.addEventListener("touchend", onTouchEnd);
 listWrap.addEventListener("touchcancel", onTouchEnd);
-$("resetUsualBtn").addEventListener("click", function () {
-  var uid = usualParentId();
-  if (!uid) return;
-  var patch = {};
-  childrenOf(uid).forEach(function (k) { if (k.item.checked) patch[k.id] = { checked: false }; });
-  if (Object.keys(patch).length) updateItems(patch);
-});
 $("deleteListBtn").addEventListener("click", deleteCurrentList);
 
 /* ===== 横スワイプでリスト切り替え ===== */
