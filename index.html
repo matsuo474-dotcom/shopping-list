@@ -1266,22 +1266,38 @@ sidebarLists.addEventListener("pointerdown", function (e) {
 });
 /* キーボード表示でリストがスクロールして消えないよう、入力欄フォーカス時の自動スクロールを戻す */
 var preFocusScrollTop = null;
+var restoreTimer = null;
+function syncViewportHeight() {
+  if (window.visualViewport) document.documentElement.style.height = window.visualViewport.height + "px";
+}
+if (window.visualViewport) {
+  window.visualViewport.addEventListener("resize", function () {
+    syncViewportHeight();
+    if (document.activeElement === addName && preFocusScrollTop !== null) mainScroll.scrollTop = preFocusScrollTop;
+  });
+  syncViewportHeight();
+}
 addName.addEventListener("pointerdown", function () { preFocusScrollTop = mainScroll.scrollTop; });
 addName.addEventListener("focus", function () {
   if (preFocusScrollTop === null) preFocusScrollTop = mainScroll.scrollTop;
   var target = preFocusScrollTop;
-  [0, 60, 160, 320].forEach(function (ms) {
-    setTimeout(function () {
-      if (document.activeElement === addName && mainScroll.scrollTop !== target) mainScroll.scrollTop = target;
-    }, ms);
-  });
+  var until = Date.now() + 1200;
+  if (restoreTimer) clearInterval(restoreTimer);
+  restoreTimer = setInterval(function () {
+    if (document.activeElement !== addName || Date.now() > until) { clearInterval(restoreTimer); restoreTimer = null; return; }
+    syncViewportHeight();
+    if (mainScroll.scrollTop !== target) mainScroll.scrollTop = target;
+    if (window.scrollY) window.scrollTo(0, 0);
+  }, 50);
 });
-if (window.visualViewport) {
-  window.visualViewport.addEventListener("resize", function () {
-    if (document.activeElement === addName && preFocusScrollTop !== null) mainScroll.scrollTop = preFocusScrollTop;
-  });
-}
-addName.addEventListener("blur", function () { preFocusScrollTop = null; });
+listWrap.addEventListener("touchstart", function () {
+  if (restoreTimer) { clearInterval(restoreTimer); restoreTimer = null; }
+}, { passive: true });
+addName.addEventListener("blur", function () {
+  preFocusScrollTop = null;
+  if (restoreTimer) { clearInterval(restoreTimer); restoreTimer = null; }
+  setTimeout(syncViewportHeight, 100);
+});
 $("addBtn").addEventListener("click", function () {
   var name = addName.value.trim();
   if (!name) { addMsg.textContent = "アイテム名を入力してください。"; return; }
