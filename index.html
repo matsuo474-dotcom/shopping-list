@@ -72,7 +72,7 @@
   #newListBtn:hover,#newGroupBtn:hover{background:var(--hover);}
   #sidebarBackdrop{display:none;}
   /* ===== メイン ===== */
-  main{flex:1; overflow-y:auto; overflow-x:hidden; min-width:0; display:flex; flex-direction:column;}
+  main{flex:1; overflow-y:auto; overflow-x:hidden; min-width:0; display:flex; flex-direction:column; touch-action:pan-y;}
   .main-inner{max-width:680px; width:100%; margin:0 auto; padding:0 14px 14px; will-change:transform; flex:1; display:flex; flex-direction:column;}
   #listWrap{flex:1;}
   .add-sticky{position:sticky; bottom:0; z-index:6; background:var(--bg); padding:10px 0 12px;}
@@ -1491,8 +1491,8 @@ $("deleteListBtn").addEventListener("click", deleteCurrentList);
     var t = e.touches[0];
     var dx = t.clientX - sw.x, dy = t.clientY - sw.y;
     if (!sw.locked) {
-      if (Math.abs(dy) > 12 && Math.abs(dy) >= Math.abs(dx)) { sw.dead = true; return; }
-      if (Math.abs(dx) < 12 || Math.abs(dx) <= Math.abs(dy)) return;
+      if (Math.abs(dy) > 24 && Math.abs(dy) > Math.abs(dx) * 2) { sw.dead = true; return; }
+      if (Math.abs(dx) < 10 || Math.abs(dx) <= Math.abs(dy) * 0.8) return;
       sw.locked = true;
       if (dragCandidate) { if (dragCandidate.timer) clearTimeout(dragCandidate.timer); dragCandidate = null; }
     }
