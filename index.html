@@ -172,7 +172,7 @@
     <div class="side-foot">
       <button id="newListBtn">＋ 新しいリスト</button>
       <button id="shareBtn" class="btn-accent">共有リンクをコピー</button>
-      <div id="buildTime" style="font-size:11px;color:var(--muted);padding:6px 8px 0;">ビルド: 2026-12-18 21:05</div>
+      <div id="buildTime" style="font-size:11px;color:var(--muted);padding:6px 8px 0;">ビルド: 2026-12-20 15:39</div>
     </div>
   </aside>
   <div id="sidebarBackdrop"></div>
@@ -659,7 +659,7 @@ function toggleItem(id, checked) {
     var patch = {};
     kids.forEach(function (k, i) { patch[k.id] = { checked: true, parentId: doneId, ts: now + i + 1 }; });
     patch[id] = { checked: true, parentId: doneId, ts: now };
-    setCollapsed(doneId, false);
+    setCollapsed(doneId, true);
     updateItems(patch);
   } else if (kids.length) {
     var patch2 = {};
